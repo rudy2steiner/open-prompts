@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type MutableRefObject } from 'react';
-import Image from 'next/image';
 import Link, { useLinkStatus } from 'next/link';
 import { useRouter } from 'next/navigation';
 import { signOut, useSession } from 'next-auth/react';
@@ -11,6 +10,7 @@ import { CreditBadge } from '~/components/open-prompts/CreditBadge';
 import { PromptDownloadDialog } from '~/components/open-prompts/PromptDownloadDialog';
 import { SignInDialog } from '~/components/open-prompts/SignInDialog';
 import { UserAvatar } from '~/components/open-prompts/UserAvatar';
+import { OPEN_PROMPTS_LOGO_DATA_URL } from '~/components/open-prompts/open-prompts-logo';
 import { applyOpThemeToDocument, getOpDocumentTheme } from '~/lib/op-theme';
 import {
   buildLocaleHref,
@@ -397,7 +397,13 @@ export function OpenPromptsSiteHeader({
       <div className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between px-4 md:px-6">
         <SiteNavLink onNavigationStart={startNavigationFallback} onPrefetch={prefetchRoute} prefetch={prefetchedHrefs.has(locale === 'en' ? '/' : `/${locale}`)} href={locale === 'en' ? '/' : `/${locale}`} className="flex min-w-0 items-center gap-2 whitespace-nowrap text-sm font-semibold tracking-wide">
           <span className="relative grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-lg">
-            <Image src="/logo.png" alt="Open Prompts" fill sizes="32px" className="object-contain" priority />
+            <img
+              src={OPEN_PROMPTS_LOGO_DATA_URL}
+              alt="Open Prompts"
+              width={28}
+              height={32}
+              className="h-8 w-7 object-contain"
+            />
           </span>
           <span className="hidden min-w-0 truncate min-[360px]:block">
             Open <span className="italic text-[var(--amber2)]">Prompts</span>

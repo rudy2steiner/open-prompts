@@ -84,6 +84,20 @@ test('header does not show a sign-in action while the session is still loading',
   assert.doesNotMatch(html, />Sign in<\/a>/);
 });
 
+test('header renders the logo inline without a network image request', () => {
+  const messages = JSON.parse(readFileSync('messages/en.json', 'utf8'));
+  const html = renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      <SessionProvider session={null}>
+        <OpenPromptsSiteHeader locale="en" activeNav="home" />
+      </SessionProvider>
+    </NextIntlClientProvider>,
+  );
+
+  assert.match(html, /<img[^>]+src="data:image\/png;base64,/);
+  assert.doesNotMatch(html, /\/_next\/image\?url=%2Flogo\.png/);
+});
+
 test('the login fallback renders native provider forms with the popup styling', () => {
   const loginPage = readFileSync('src/app/[locale]/login/page.tsx', 'utf8');
   const authOptions = readFileSync('src/lib/auth/auth-options.ts', 'utf8');

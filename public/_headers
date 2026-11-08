@@ -1,6 +1,9 @@
 /_next/static/*
   Cache-Control: public, max-age=31536000, immutable
 
+/logo.png
+  Cache-Control: public, max-age=31536000, immutable
+
 /motion-previews/*
   Cache-Control: public, max-age=31536000, immutable
 
