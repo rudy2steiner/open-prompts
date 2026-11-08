@@ -144,6 +144,13 @@ export default async function LocaleLayout({
                   if (url.origin !== window.location.origin) return;
                   event.preventDefault();
                   window.__opPendingSiteNav = url.href;
+                  if (window.__opPendingSiteNavTimer) window.clearTimeout(window.__opPendingSiteNavTimer);
+                  /* Keep in sync with SITE_NAV_FALLBACK_MS. */
+                  window.__opPendingSiteNavTimer = window.setTimeout(function () {
+                    if (window.__opPendingSiteNav === url.href && window.location.href !== url.href) {
+                      window.location.assign(url.href);
+                    }
+                  }, 4000);
                   link.setAttribute('aria-busy', 'true');
                   var indicator = link.querySelector('[data-nav-pending]');
                   if (indicator) {

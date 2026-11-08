@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type MutableRefObject } from 'react';
 import Image from 'next/image';
 import Link, { useLinkStatus } from 'next/link';
+import { useRouter } from 'next/navigation';
 import { signOut, useSession } from 'next-auth/react';
 import { useTranslations } from 'next-intl';
 import { languages, locales } from '~/config';
@@ -26,6 +27,11 @@ import {
   writeAccountSnapshot,
   type AccountDisplaySnapshot,
 } from '~/lib/auth/account-snapshot';
+import {
+  createNavigationFallback,
+  scheduleIdlePrefetches,
+  type NavigationFallback,
+} from '~/lib/navigation/site-navigation';
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -72,9 +78,94 @@ function SiteNavPendingIndicator() {
   );
 }
 
-function SiteNavLink({ children, ...props }: ComponentProps<typeof Link>) {
+function SiteNavigationRuntime({
+  hrefs,
+  prefetchRef,
+  onPrefetch,
+}: {
+  hrefs: readonly string[];
+  prefetchRef: MutableRefObject<(href: string) => void>;
+  onPrefetch: (href: string) => void;
+}) {
+  const router = useRouter();
+
+  useEffect(() => {
+    const prefetch = (href: string) => {
+      onPrefetch(href);
+      router.prefetch(href);
+    };
+    prefetchRef.current = prefetch;
+
+    const idleApi = window as unknown as {
+      requestIdleCallback?: (task: () => void, options?: { timeout: number }) => number;
+      cancelIdleCallback?: (handle: number) => void;
+    };
+    const scheduled = scheduleIdlePrefetches(hrefs, {
+      scheduleIdle(task) {
+        if (typeof idleApi.requestIdleCallback === 'function') {
+          return idleApi.requestIdleCallback(task, { timeout: 3_000 });
+        }
+        return globalThis.setTimeout(task, 1_000);
+      },
+      cancelIdle(handle) {
+        if (typeof idleApi.cancelIdleCallback === 'function') idleApi.cancelIdleCallback(handle as number);
+        else globalThis.clearTimeout(handle as number);
+      },
+      prefetch,
+    });
+
+    return () => {
+      scheduled.cancel();
+      prefetchRef.current = () => {};
+    };
+  }, [hrefs, onPrefetch, prefetchRef, router]);
+
+  return null;
+}
+
+function SiteNavLink({
+  children,
+  onNavigationStart,
+  onPrefetch,
+  onClick,
+  onPointerEnter,
+  onFocus,
+  prefetch = false,
+  ...props
+}: ComponentProps<typeof Link> & {
+  onNavigationStart?: (href: string) => void;
+  onPrefetch?: (href: string) => void;
+}) {
+  const href = typeof props.href === 'string' ? props.href : props.href.pathname ?? '';
   return (
-    <Link {...props} data-op-site-nav="true" prefetch={false}>
+    <Link
+      {...props}
+      data-op-site-nav="true"
+      data-prefetch-enabled={prefetch ? 'true' : 'false'}
+      prefetch={prefetch}
+      onPointerEnter={(event) => {
+        onPointerEnter?.(event);
+        if (!event.defaultPrevented && href) onPrefetch?.(href);
+      }}
+      onFocus={(event) => {
+        onFocus?.(event);
+        if (!event.defaultPrevented && href) onPrefetch?.(href);
+      }}
+      onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+        onClick?.(event);
+        if (
+          !event.defaultPrevented
+          && event.button === 0
+          && !event.metaKey
+          && !event.ctrlKey
+          && !event.shiftKey
+          && !event.altKey
+          && href
+        ) {
+          onNavigationStart?.(href);
+        }
+      }}
+    >
       {children}
       <SiteNavPendingIndicator />
     </Link>
@@ -115,14 +206,20 @@ export function OpenPromptsSiteHeader({
   const [balance, setBalance] = useState<number | null>(null);
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [signInOpen, setSignInOpen] = useState(false);
+  const [prefetchedHrefs, setPrefetchedHrefs] = useState<Set<string>>(() => new Set());
+  const [navigationRuntimeReady, setNavigationRuntimeReady] = useState(false);
   const langWrapRef = useRef<HTMLDivElement | null>(null);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
+  const navigationFallbackRef = useRef<NavigationFallback | null>(null);
+  const routePrefetchRef = useRef<(href: string) => void>(() => {});
 
   useEffect(() => {
     document.documentElement.dataset.opSiteNavReady = 'true';
-    const navWindow = window as Window & { __opPendingSiteNav?: string };
+    const navWindow = window as Window & { __opPendingSiteNav?: string; __opPendingSiteNavTimer?: number };
     const pendingHref = navWindow.__opPendingSiteNav;
     if (!pendingHref) return;
+    if (navWindow.__opPendingSiteNavTimer) window.clearTimeout(navWindow.__opPendingSiteNavTimer);
+    delete navWindow.__opPendingSiteNavTimer;
     delete navWindow.__opPendingSiteNav;
     const pendingUrl = new URL(pendingHref, window.location.href);
     const pendingLink = Array.from(document.querySelectorAll<HTMLAnchorElement>('a[data-op-site-nav="true"]'))
@@ -166,6 +263,43 @@ export function OpenPromptsSiteHeader({
       ] as const,
     [t, locale]
   );
+  const idlePrefetchHrefs = useMemo(
+    () => navItems.filter((item) => item.key !== activeNav).map((item) => item.href),
+    [activeNav, navItems],
+  );
+
+  const markRoutePrefetched = useCallback((href: string) => {
+    setPrefetchedHrefs((current) => {
+      if (current.has(href)) return current;
+      const next = new Set(current);
+      next.add(href);
+      return next;
+    });
+  }, []);
+
+  const prefetchRoute = useCallback((href: string) => {
+    routePrefetchRef.current(href);
+  }, []);
+
+  const startNavigationFallback = useCallback((href: string) => {
+    const target = new URL(href, window.location.href);
+    if (target.pathname === window.location.pathname && target.search === window.location.search) return;
+    const sourceHref = window.location.href;
+    navigationFallbackRef.current?.cancel();
+    navigationFallbackRef.current = createNavigationFallback(href, {
+      schedule: (task, delay) => window.setTimeout(task, delay),
+      cancel: (handle) => window.clearTimeout(handle as number),
+      assign: (nextHref) => {
+        if (window.location.href === sourceHref) window.location.assign(nextHref);
+      },
+    });
+  }, []);
+
+  useEffect(() => () => navigationFallbackRef.current?.cancel(), []);
+
+  useEffect(() => {
+    setNavigationRuntimeReady(true);
+  }, []);
 
   useEffect(() => {
     const parsed = parseOpLocale(locale);
@@ -249,24 +383,34 @@ export function OpenPromptsSiteHeader({
 
   return (
     <>
+    {navigationRuntimeReady ? (
+      <SiteNavigationRuntime
+        hrefs={idlePrefetchHrefs}
+        prefetchRef={routePrefetchRef}
+        onPrefetch={markRoutePrefetched}
+      />
+    ) : null}
     <header
       className={`sticky ${stickyZClass} border-b border-[var(--border)] bg-[var(--bg)]`}
       style={{ top: 'var(--promo-banner-height, 0px)' }}
     >
       <div className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between px-4 md:px-6">
-        <Link data-op-site-nav="true" prefetch={false} href={locale === 'en' ? '/' : `/${locale}`} className="flex min-w-0 items-center gap-2 whitespace-nowrap text-sm font-semibold tracking-wide">
+        <SiteNavLink onNavigationStart={startNavigationFallback} onPrefetch={prefetchRoute} prefetch={prefetchedHrefs.has(locale === 'en' ? '/' : `/${locale}`)} href={locale === 'en' ? '/' : `/${locale}`} className="flex min-w-0 items-center gap-2 whitespace-nowrap text-sm font-semibold tracking-wide">
           <span className="relative grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-lg">
             <Image src="/logo.png" alt="Open Prompts" fill sizes="32px" className="object-contain" priority />
           </span>
           <span className="hidden min-w-0 truncate min-[360px]:block">
             Open <span className="italic text-[var(--amber2)]">Prompts</span>
           </span>
-        </Link>
+        </SiteNavLink>
         <nav className="hidden items-center gap-1 lg:flex">
           {navItems.map((item) => (
             <SiteNavLink
               key={item.key}
               href={item.href}
+              onNavigationStart={startNavigationFallback}
+              onPrefetch={prefetchRoute}
+              prefetch={prefetchedHrefs.has(item.href)}
               aria-current={item.key === activeNav ? 'page' : undefined}
               className={`rounded-lg px-3 py-1.5 text-xs transition ${
                 item.key === activeNav
@@ -438,7 +582,7 @@ export function OpenPromptsSiteHeader({
       </div>
       <nav className="flex w-full items-center gap-1 overflow-x-auto border-t border-[var(--border)] px-4 py-2 lg:hidden">
         {navItems.filter(item => item.href !== '#').map(item => (
-          <SiteNavLink key={item.key} href={item.href} aria-current={item.key === activeNav ? 'page' : undefined}
+          <SiteNavLink key={item.key} href={item.href} onNavigationStart={startNavigationFallback} onPrefetch={prefetchRoute} prefetch={prefetchedHrefs.has(item.href)} aria-current={item.key === activeNav ? 'page' : undefined}
             className={`shrink-0 rounded-lg px-3 py-2 text-xs transition ${item.key === activeNav
               ? 'bg-[color-mix(in_oklab,var(--amber)_12%,transparent)] text-[var(--amber2)]'
               : 'text-[var(--text2)] hover:bg-[var(--surface2)] hover:text-[var(--text)]'}`}>
