@@ -32,6 +32,8 @@ def import_entry(entry):
     record['title'] = display_title(record.get('title'))
     record.update(type=entry.get('type') or 'Prompt', category=entry['primaryCategory'], categories=entry.get('categories', []), width=entry.get('width') or 16, height=entry.get('height') or 9)
     provenance = entry.get('provenance') or {}
+    if isinstance(provenance, str):
+        provenance = {}
     record['promptStatus'] = provenance.get('promptStatus', 'collected')
     record['poster'] = None
     record['promptSourceUrl'] = record['promptSourceUrl'] or record['sourceUrl']
