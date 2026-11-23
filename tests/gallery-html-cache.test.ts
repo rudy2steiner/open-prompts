@@ -90,6 +90,38 @@ test('cache failure serves original HTML', async () => {
   await Promise.all(s.pending);
 });
 
+test('prompt detail pages cache anonymously with a longer TTL', async () => {
+  const s = setup(); let calls = 0;
+  const render = async () => { calls++; return html(); };
+  const detail = request('/zh/image-prompts/iced-coffee-product-shot-3d3bc92e');
+  assert.equal((await serveGalleryHtml(detail, render, s.cache, s.ctx, 'build-a')).headers.get('X-Gallery-HTML-Cache'), 'MISS');
+  await Promise.all(s.pending);
+  const stored = Array.from(s.entries.values())[0];
+  assert.equal(stored.headers.get('Cache-Control'), 'public, max-age=600');
+  const hit = await serveGalleryHtml(request('/zh/image-prompts/iced-coffee-product-shot-3d3bc92e'), render, s.cache, s.ctx, 'build-a');
+  assert.equal(hit.headers.get('X-Gallery-HTML-Cache'), 'HIT');
+  assert.equal(calls, 1);
+});
+
+test('motion detail pages cache and invalid slugs bypass the HTML cache', async () => {
+  const s = setup(); let calls = 0;
+  const render = async () => { calls++; return html(); };
+  const motion = request('/en/motion-prompts/3d-lean-aircraft-manufacturing-simulation-with-three-js');
+  assert.equal((await serveGalleryHtml(motion, render, s.cache, s.ctx, 'build-a')).headers.get('X-Gallery-HTML-Cache'), 'MISS');
+  await Promise.all(s.pending);
+  assert.equal((await serveGalleryHtml(request('/en/motion-prompts/3d-lean-aircraft-manufacturing-simulation-with-three-js'), render, s.cache, s.ctx, 'build-a')).headers.get('X-Gallery-HTML-Cache'), 'HIT');
+  assert.equal(calls, 1);
+  // 非法 slug、深层路径与带查询的详情页不进缓存，避免污染键空间。
+  for (const path of [
+    '/image-prompts/UPPER_CASE_SLUG', '/image-prompts/slug/', '/image-prompts/a/b', '/image-prompts/' + 'x'.repeat(200),
+    '/motion-prompts/slug?utm=spam', '/zh/image-prompts/slug/extra',
+  ]) {
+    const r = request(path);
+    await serveGalleryHtml(r, async received => { assert.equal(received, r); return html(); }, s.cache, s.ctx, 'build-a');
+  }
+  assert.equal(s.entries.size, 1);
+});
+
 test('new locale HTML caches preserve each locale cookie without mixing languages', async () => {
   const s = setup();
   for (const locale of ['ko','fr','de','es','pt']) {
