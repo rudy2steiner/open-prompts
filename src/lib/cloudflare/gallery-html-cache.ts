@@ -2,9 +2,13 @@ type HtmlCache = { match(request: Request): Promise<Response | undefined>; put(r
 type Context = { waitUntil(promise: Promise<unknown>): void };
 const PRIVATE = 'private, no-cache, no-store, max-age=0';
 const LOCALE_OPT = 'en|zh|ja|ko|fr|de|es|pt';
-// 列表页与公开详情页都可匿名缓存；slug 限定小写词元，避免任意路径撑爆缓存键空间。
+// 列表页、公开详情页与匿名静态页都可缓存；slug 限定小写词元，避免任意路径撑爆缓存键空间。
 const CACHEABLE_PAGE_PATTERN = new RegExp(
-  `^/(?:(?:${LOCALE_OPT})/)?(?:image-prompts(?:/[a-z0-9][a-z0-9-]{0,99})?|motion-prompts(?:/[a-z0-9][a-z0-9-]{0,99})?)$`,
+  `^/(?:(?:${LOCALE_OPT})/)?(?:image-prompts(?:/[a-z0-9][a-z0-9-]{0,99})?|motion-prompts(?:/[a-z0-9][a-z0-9-]{0,99})?|pricing|create|submit|category)$`,
+);
+// 详情页与静态营销页内容按构建隔离、几乎不变，TTL 放宽以摊薄爬虫与访客的渲染成本；列表页保持短 TTL。
+const LONG_TTL_PAGE_PATTERN = new RegExp(
+  `^/(?:(?:${LOCALE_OPT})/)?(?:(?:image|motion)-prompts/|pricing|create|submit|category)`,
 );
 
 const LOCALE_PREFIX_PATTERN = /^\/(?:en|zh|ja|ko|fr|de|es|pt)\//;
@@ -41,8 +45,7 @@ export async function serveGalleryHtml(request: Request, render: (request: Reque
   if (!entry) return render(request);
   const { key, publicRequest } = entry;
   if (!cache) return render(publicRequest);
-  // 详情页内容按构建隔离、几乎不变，TTL 放宽以摊薄爬虫与访客的渲染成本；列表页保持短 TTL。
-  const ttl = /^\/(?:(?:en|zh|ja|ko|fr|de|es|pt)\/)?(?:image|motion)-prompts\//.test(new URL(request.url).pathname) ? 1800 : 300;
+  const ttl = LONG_TTL_PAGE_PATTERN.test(new URL(request.url).pathname) ? 1800 : 300;
   const started = performance.now();
   try {
     const cached = await cache.match(key);

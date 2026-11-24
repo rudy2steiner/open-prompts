@@ -122,6 +122,27 @@ test('motion detail pages cache and invalid slugs bypass the HTML cache', async 
   assert.equal(s.entries.size, 1);
 });
 
+test('static marketing pages cache anonymously with the long TTL', async () => {
+  const s = setup(); let calls = 0;
+  const render = async () => { calls++; return html(); };
+  for (const path of ['/zh/pricing', '/create', '/pt/submit', '/category']) {
+    assert.equal((await serveGalleryHtml(request(path), render, s.cache, s.ctx, 'build-a')).headers.get('X-Gallery-HTML-Cache'), 'MISS', path);
+    await Promise.all(s.pending);
+    const stored = Array.from(s.entries.values()).at(-1);
+    assert.equal(stored?.headers.get('Cache-Control'), 'public, max-age=1800', path);
+  }
+  assert.equal((await serveGalleryHtml(request('/zh/pricing', { 'Accept-Language': 'de-DE,de;q=0.8', cookie: 'NEXT_LOCALE=fr; x=1' }), render, s.cache, s.ctx, 'build-a')).headers.get('X-Gallery-HTML-Cache'), 'HIT');
+  assert.equal(calls, 4);
+});
+
+test('create page with query params bypasses the HTML cache', async () => {
+  const s = setup();
+  const r = request('/create?template=photo');
+  await serveGalleryHtml(r, async received => { assert.equal(received, r); return html(); }, s.cache, s.ctx, 'build-a');
+  await Promise.all(s.pending);
+  assert.equal(s.entries.size, 0);
+});
+
 test('new locale HTML caches preserve each locale cookie without mixing languages', async () => {
   const s = setup();
   for (const locale of ['ko','fr','de','es','pt']) {
