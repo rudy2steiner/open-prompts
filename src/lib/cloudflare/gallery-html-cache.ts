@@ -7,6 +7,8 @@ const CACHEABLE_PAGE_PATTERN = new RegExp(
   `^/(?:(?:${LOCALE_OPT})/)?(?:image-prompts(?:/[a-z0-9][a-z0-9-]{0,99})?|motion-prompts(?:/[a-z0-9][a-z0-9-]{0,99})?)$`,
 );
 
+const LOCALE_PREFIX_PATTERN = /^\/(?:en|zh|ja|ko|fr|de|es|pt)\//;
+
 function cacheRequest(request: Request, build: string) {
   const url = new URL(request.url);
   if (request.method !== 'GET' || !CACHEABLE_PAGE_PATTERN.test(url.pathname) || url.search) return;
@@ -15,13 +17,20 @@ function cacheRequest(request: Request, build: string) {
   const localeCookie = cookies.find(c => c.startsWith('NEXT_LOCALE=')) ?? '';
   const language = request.headers.get('accept-language') ?? '';
   if (language.length > 512 || localeCookie.length > 64) return;
-  // 语言协商可能产生重定向，必须在查缓存之前区分，而不是仅检查源响应。
-  url.pathname = `/__edge-cache/gallery-html/${encodeURIComponent(build)}/${encodeURIComponent(url.pathname)}`;
-  url.search = new URLSearchParams({ language, locale: localeCookie }).toString();
-  // 公开列表从匿名请求生成，身份信息从不交给源渲染器；登录状态仍由客户端独立读取。
   const headers = new Headers(request.headers);
   headers.delete('cookie');
   headers.delete('authorization');
+  if (LOCALE_PREFIX_PATTERN.test(url.pathname)) {
+    // 带语言前缀的路径渲染结果与 Accept-Language/Cookie 无关；键只含路径。
+    // 否则爬虫轮换请求头会把缓存键打散（上线首日 9 小时 4.4k miss、仅 2 hit）。
+    url.pathname = `/__edge-cache/gallery-html/${encodeURIComponent(build)}/${encodeURIComponent(url.pathname)}`;
+    url.search = '';
+    return { key: new Request(url), publicRequest: new Request(request, { headers }) };
+  }
+  // 无前缀路径存在语言协商，键保留归一化后的主语言与 locale Cookie。
+  const primary = (language.split(',')[0] ?? '').split(';')[0].split('-')[0].trim().slice(0, 8).toLowerCase();
+  url.pathname = `/__edge-cache/gallery-html/${encodeURIComponent(build)}/${encodeURIComponent(url.pathname)}`;
+  url.search = new URLSearchParams({ language: primary, locale: localeCookie }).toString();
   if (localeCookie) headers.set('cookie', localeCookie);
   return { key: new Request(url), publicRequest: new Request(request, { headers }) };
 }
@@ -33,7 +42,7 @@ export async function serveGalleryHtml(request: Request, render: (request: Reque
   const { key, publicRequest } = entry;
   if (!cache) return render(publicRequest);
   // 详情页内容按构建隔离、几乎不变，TTL 放宽以摊薄爬虫与访客的渲染成本；列表页保持短 TTL。
-  const ttl = /^\/(?:(?:en|zh|ja|ko|fr|de|es|pt)\/)?(?:image|motion)-prompts\//.test(new URL(request.url).pathname) ? 600 : 60;
+  const ttl = /^\/(?:(?:en|zh|ja|ko|fr|de|es|pt)\/)?(?:image|motion)-prompts\//.test(new URL(request.url).pathname) ? 1800 : 300;
   const started = performance.now();
   try {
     const cached = await cache.match(key);

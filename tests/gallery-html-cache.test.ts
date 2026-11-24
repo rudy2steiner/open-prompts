@@ -44,13 +44,13 @@ test('public gallery strips identity before rendering and shares only anonymous 
   let calls = 0;
   const render = async (r: Request) => {
     calls++;
-    assert.equal(r.headers.get('cookie'), 'NEXT_LOCALE=zh');
+    assert.equal(r.headers.get('cookie'), null);
     assert.equal(r.headers.get('authorization'), null);
     return html();
   };
   await serveGalleryHtml(original, render, s.cache, s.ctx, 'a');
   await Promise.all(s.pending);
-  const hit = await serveGalleryHtml(request('/zh/image-prompts', { cookie: 'NEXT_LOCALE=zh; __Secure-next-auth.session-token=other' }), render, s.cache, s.ctx, 'a');
+  const hit = await serveGalleryHtml(request('/zh/image-prompts', { cookie: 'NEXT_LOCALE=zh; __Secure-next-auth.session-token=other', 'Accept-Language': 'fr-FR,fr;q=0.8' }), render, s.cache, s.ctx, 'a');
   assert.equal(hit.headers.get('X-Gallery-HTML-Cache'), 'HIT');
   assert.equal(calls, 1);
   assert.ok(original.headers.get('cookie')?.includes('private'));
@@ -97,8 +97,8 @@ test('prompt detail pages cache anonymously with a longer TTL', async () => {
   assert.equal((await serveGalleryHtml(detail, render, s.cache, s.ctx, 'build-a')).headers.get('X-Gallery-HTML-Cache'), 'MISS');
   await Promise.all(s.pending);
   const stored = Array.from(s.entries.values())[0];
-  assert.equal(stored.headers.get('Cache-Control'), 'public, max-age=600');
-  const hit = await serveGalleryHtml(request('/zh/image-prompts/iced-coffee-product-shot-3d3bc92e'), render, s.cache, s.ctx, 'build-a');
+  assert.equal(stored.headers.get('Cache-Control'), 'public, max-age=1800');
+  const hit = await serveGalleryHtml(request('/zh/image-prompts/iced-coffee-product-shot-3d3bc92e', { 'Accept-Language': 'en-US,en;q=0.9', cookie: 'NEXT_LOCALE=ja; session=private' }), render, s.cache, s.ctx, 'build-a');
   assert.equal(hit.headers.get('X-Gallery-HTML-Cache'), 'HIT');
   assert.equal(calls, 1);
 });
@@ -127,7 +127,7 @@ test('new locale HTML caches preserve each locale cookie without mixing language
   for (const locale of ['ko','fr','de','es','pt']) {
     const r = request(`/${locale}/image-prompts`, {cookie: `NEXT_LOCALE=${locale}; session=private`});
     const render = async (received: Request) => {
-      assert.equal(received.headers.get('cookie'), `NEXT_LOCALE=${locale}`);
+      assert.equal(received.headers.get('cookie'), null);
       return new Response(`<h1>${locale}</h1>`, {headers: {'Content-Type':'text/html', 'Set-Cookie':`NEXT_LOCALE=${locale}; Path=/; SameSite=lax`}});
     };
     assert.equal((await serveGalleryHtml(r, render, s.cache, s.ctx, 'languages')).headers.get('X-Gallery-HTML-Cache'), 'MISS');
