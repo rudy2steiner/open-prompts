@@ -18,6 +18,25 @@ const html = () => new Response('<h1>Public gallery</h1>', { headers: {
   'Set-Cookie': 'NEXT_LOCALE=en; Path=/; SameSite=lax',
 } });
 
+test('remake HTML caches supported categories separately and skips arbitrary queries', async () => {
+  const s = setup();
+  const render = async (r: Request) => new Response(new URL(r.url).search, {
+    headers: { 'Content-Type': 'text/html' },
+  });
+  const run = (path: string, build = 'release-active') => serveGalleryHtml(request(path), render, s.cache, s.ctx, build);
+  for (const category of ['', '?category=portrait', '?category=product', '?category=creative']) {
+    const path = '/zh/remake' + category;
+    assert.equal((await run(path)).headers.get('X-Gallery-HTML-Cache'), 'MISS');
+    const hit = await run(path);
+    assert.equal(hit.headers.get('X-Gallery-HTML-Cache'), 'HIT');
+    assert.equal(await hit.text(), category);
+  }
+  assert.equal((await run('/zh/remake', 'release-inactive')).headers.get('X-Gallery-HTML-Cache'), 'MISS');
+  for (const query of ['?category=other', '?category=product&category=creative', '?q=example']) {
+    assert.equal((await run('/zh/remake' + query)).headers.get('X-Gallery-HTML-Cache'), null);
+  }
+});
+
 test('anonymous HTML hits avoid rendering, preserve locale cookie and isolate builds/language', async () => {
   const s = setup(); let calls = 0;
   const render = async () => { calls++; return html(); };

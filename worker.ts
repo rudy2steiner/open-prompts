@@ -5,6 +5,7 @@ import buildId from './.open-next/assets/BUILD_ID';
 import { getCrawlerBlockResponse } from './src/lib/cloudflare/crawler-policy';
 import { getAnonymousApiResponse } from './src/lib/cloudflare/anonymous-api';
 import { serveGalleryHtml } from './src/lib/cloudflare/gallery-html-cache';
+import { remakeCampaignActive } from './src/lib/generation/remake-campaign';
 
 export default {
   async fetch(request: Request, env: Record<string, unknown>, ctx: { waitUntil(promise: Promise<unknown>): void }) {
@@ -16,7 +17,11 @@ export default {
     const render = (publicRequest: Request) => handler.fetch(publicRequest, env, ctx);
     if (env.DB_MIGRATION_MODE === 'read-only') return render(request);
     const cache = (globalThis.caches as CacheStorage & { default?: Cache } | undefined)?.default;
-    return serveGalleryHtml(request, render, cache, ctx, buildId.trim());
+    const trialStart = typeof env.PROMPT_TRIAL_START === 'string' ? env.PROMPT_TRIAL_START : undefined;
+    const trialEnd = typeof env.PROMPT_TRIAL_END === 'string' ? env.PROMPT_TRIAL_END : '';
+    // 活动状态同时影响头部、页脚和模板详情入口。
+    const cacheBuild = remakeCampaignActive(trialStart, Date.now(), trialEnd) ? `${buildId.trim()}-remake-active` : buildId.trim();
+    return serveGalleryHtml(request, render, cache, ctx, cacheBuild);
   },
 };
 

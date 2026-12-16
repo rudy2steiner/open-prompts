@@ -1,4 +1,5 @@
 import { getCloudflareContext } from '@opennextjs/cloudflare';
+import { REMAKE_TEMPLATES } from '~/lib/generation/remake-campaign';
 
 export const ADMIN_PAGE_SIZE = 20;
 export type AdminTab = 'users' | 'generations' | 'events';
@@ -20,6 +21,9 @@ export type AdminGenerationRow = {
   credits: number;
   status: string;
   createdAt: number;
+  source: 'standard' | 'remake';
+  provider: string | null;
+  template: string | null;
 };
 
 export type AdminEventRow = {
@@ -75,7 +79,7 @@ export async function loadAdminSummary(): Promise<AdminSummary> {
     SELECT
       (SELECT COUNT(*) FROM p_users) + (SELECT COUNT(*) FROM p_credit_accounts ca WHERE NOT EXISTS (SELECT 1 FROM p_users u WHERE u.id = ca.owner_id)) AS users,
       (SELECT COALESCE(SUM(CASE WHEN kind = 'reserve' THEN -amount WHEN kind = 'refund' THEN -amount ELSE 0 END), 0) FROM p_credit_transactions) AS spent,
-      (SELECT COUNT(*) FROM p_generations) AS generations,
+      (SELECT COUNT(*) FROM p_generations) + (SELECT COUNT(*) FROM p_remake_claims) AS generations,
       (SELECT COUNT(*) FROM p_analytics_events WHERE event_name = 'Pricing Plan Click') AS events
   `).bind().first<AdminSummary>();
   return {
@@ -117,13 +121,28 @@ export async function listAdminGenerations(page: number): Promise<AdminPage<Admi
   const db = database();
   if (!db) return { items: [], page, hasNext: false };
   const { results = [] } = await db.prepare(`
-    SELECT g.id AS id, u.email AS email, g.model AS model, g.credits AS credits, g.status AS status, g.created_at AS createdAt
-    FROM p_generations g
-    LEFT JOIN p_users u ON u.id = g.owner_id
-    ORDER BY g.created_at DESC
-    LIMIT ? OFFSET ?
+    WITH records AS (
+      SELECT id, owner_id, model, credits, status, created_at AS createdAt,
+        'standard' AS source, NULL AS provider, NULL AS template
+      FROM p_generations
+      UNION ALL
+      SELECT attempt_id, owner_id, 'GPT Image 2', 0, status, updated_at,
+        'remake', CASE WHEN instr(provider_job_id, ':') > 0
+          THEN substr(provider_job_id, 1, instr(provider_job_id, ':') - 1) END, template
+      FROM p_remake_claims
+      ORDER BY createdAt DESC, source, id
+      LIMIT ? OFFSET ?
+    )
+    SELECT records.id, records.model, records.credits, records.status, records.createdAt,
+      records.source, records.provider, records.template, u.email
+    FROM records
+    LEFT JOIN p_users u ON u.id = records.owner_id
+    ORDER BY createdAt DESC, source, records.id
   `).bind(ADMIN_PAGE_SIZE + 1, (page - 1) * ADMIN_PAGE_SIZE).all<AdminGenerationRow>();
-  return pageResult(results, page);
+  return pageResult(results.map(row => ({
+    ...row,
+    template: row.template && (REMAKE_TEMPLATES[row.template]?.title ?? row.template),
+  })), page);
 }
 
 export async function listAdminEvents(page: number): Promise<AdminPage<AdminEventRow>> {

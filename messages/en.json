@@ -276,7 +276,8 @@
     "moreWorks": "More Works"
   },
   "OpenPrompts": {
-    "promo": { "banner": "Thousands of templates × GPT Image 2.6 | Text, reference, and image editing · Create now →", "href": "/create" },
+    "promo": { "banner": "Thousands of templates × GPT Image 2.6 | Text, reference, and image editing · Create now →", "href": "/create", "remake": "Free AI templates for product launches, profile pictures, and travel posters →" },
+    "remakeCampaign": { "navigation": "Free for a limited time", "countdown": "Offer ends in", "ended": "The offer has ended", "detailBadge": "Limited-time free" },
     "header": {
       "language": "Language",
       "themeToggle": "Toggle light/dark mode",
@@ -1533,6 +1534,7 @@
       "missingPrompt": "Missing prompt",
       "templateRenderFailed": "Template render failed",
       "generationFailed": "Generation failed",
+      "creditsRefunded": "Generation failed. No credits were charged. Any reserved credits have been returned.",
       "pollingFailed": "Polling failed",
       "createFailed": "Create failed",
       "unpricedOffer": "This setting has no credit price. Log in for 3 credits on your first login, or buy credits without an account.",

@@ -13,7 +13,8 @@ const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif
 export const HISTORY_IMAGE_PLACEHOLDER = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 export function isHistoryImageSource(source: string) {
-  return /^https?:\/\//i.test(source) || (source.startsWith('/') && !source.startsWith('//'));
+  return /^https?:\/\//i.test(source) || (source.startsWith('/') && !source.startsWith('//'))
+    || source.startsWith('local-image:');
 }
 
 async function validateImage(blob: unknown): Promise<Blob> {
@@ -118,6 +119,7 @@ export function createHistoryImageCache(
         blob = await validateImage(stored);
       } catch {}
       if (!blob) {
+        if (source.startsWith('local-image:')) throw new Error('Local image unavailable');
         blob = await fetchImage(transport(source), controller.signal);
         await navigator.locks.request(HISTORY_STORAGE_KEY, () => {
           // A deletion in another tab must win over an in-flight image fetch.
@@ -159,6 +161,24 @@ export function createHistoryImageCache(
   };
 
   return {
+    async storeLocal(sources: string[], dataUrls: string[]) {
+      const db = await opened;
+      if (!db || disposed) throw new Error('Image storage unavailable');
+      const blobs = await Promise.all(dataUrls.map(async (dataUrl) => {
+        const encoded = /^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl)?.[1];
+        if (!encoded || encoded.length > Math.ceil(MAX_IMAGE_BYTES / 3) * 4) throw new Error('Invalid image');
+        const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
+        return validateImage(new Blob([bytes], { type: 'image/png' }));
+      }));
+      await new Promise<void>((resolve, reject) => {
+        const transaction = db.transaction('images', 'readwrite');
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = transaction.onabort = () => reject(transaction.error);
+        for (let index = 0; index < sources.length; index += 1) {
+          transaction.objectStore('images').put(blobs[index], sources[index]);
+        }
+      });
+    },
     get(source: string) {
       if (!disposed && !resolved.has(source) && !pending.has(source) && isHistoryImageSource(source) && readSources()?.includes(source)) {
         desired.add(source);

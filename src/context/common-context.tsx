@@ -9,8 +9,9 @@ type CommonContextValue = {
 };
 
 const CommonContext = createContext<CommonContextValue | null>(null);
+const RemakeCampaignContext = createContext(false);
 
-export const CommonProvider = ({ children }: { children: React.ReactNode }) => {
+export const CommonProvider = ({ children, remakeActive = false }: { children: React.ReactNode; remakeActive?: boolean }) => {
 
   const [showLoadingModal, setShowLoadingModal] = useState(false);
   const [showGeneratingModal, setShowGeneratingModal] = useState(false);
@@ -24,11 +25,13 @@ export const CommonProvider = ({ children }: { children: React.ReactNode }) => {
         showGeneratingModal, setShowGeneratingModal,
       }}
     >
-      {children}
+      <RemakeCampaignContext.Provider value={remakeActive}>{children}</RemakeCampaignContext.Provider>
     </CommonContext.Provider>
   );
 
 }
+
+export const useRemakeCampaignActive = () => useContext(RemakeCampaignContext);
 
 export const useCommonContext = (): CommonContextValue => {
   const ctx = useContext(CommonContext);

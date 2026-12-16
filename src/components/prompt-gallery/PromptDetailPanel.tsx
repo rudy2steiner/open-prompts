@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -8,6 +8,10 @@ import { CoverImage } from '~/components/prompt-gallery/CoverImage';
 import { PromptGallerySwipeViewer } from '~/components/prompt-gallery/PromptGallerySwipeViewer';
 import { galleryAuthorLabel } from '~/lib/prompts/gallery-attribution';
 import type { PromptDetailItem } from '~/lib/prompts/prompt-detail-item';
+import { RemakeEntry } from '~/components/generation/RemakeEntry';
+import { remakeCreatePath, type RemakeTemplate } from '~/lib/generation/remake-campaign';
+import { buildLocaleHref } from '~/lib/op-locale';
+import { PAGEVIEW_EVENTS, trackPageviewEvent } from '~/lib/analytics/pageview';
 
 export type { PromptDetailItem };
 
@@ -28,6 +32,7 @@ export type PromptDetailPanelProps = {
   /** Dialog uses max-height; page flows naturally. */
   variant?: 'dialog' | 'page';
   category?: { href: string; label: string } | null;
+  remake?: RemakeTemplate;
 };
 
 export function PromptDetailPanel({
@@ -38,12 +43,20 @@ export function PromptDetailPanel({
   showGenerate = true,
   variant = 'page',
   category = null,
+  remake,
 }: PromptDetailPanelProps) {
   const t = useTranslations('OpenPrompts');
   const router = useRouter();
   const [promptCopied, setPromptCopied] = useState(false);
   const [ratioByImageKey, setRatioByImageKey] = useState<Record<string, string>>({});
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const viewedTemplate = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (viewedTemplate.current === item.id) return;
+    viewedTemplate.current = item.id;
+    trackPageviewEvent(PAGEVIEW_EVENTS.templateView, { template: item.id });
+  }, [item.id]);
 
   useEffect(() => {
     if (!promptCopied) return;
@@ -61,6 +74,7 @@ export function PromptDetailPanel({
     try {
       await navigator.clipboard.writeText(text);
       setPromptCopied(true);
+      trackPageviewEvent(PAGEVIEW_EVENTS.templateCopy, { template: item.id });
     } catch {
       try {
         const ta = document.createElement('textarea');
@@ -70,9 +84,10 @@ export function PromptDetailPanel({
         document.body.appendChild(ta);
         ta.focus();
         ta.select();
-        document.execCommand('copy');
+        const copied = document.execCommand('copy');
         document.body.removeChild(ta);
         setPromptCopied(true);
+        if (copied) trackPageviewEvent(PAGEVIEW_EVENTS.templateCopy, { template: item.id });
       } catch {
         // no-op
       }
@@ -206,11 +221,16 @@ export function PromptDetailPanel({
               );
             })()}
           </div>
-          {showGenerate ? (
+          {showGenerate && remake ? (
+            <RemakeEntry template={remake} href={buildLocaleHref(locale, remakeCreatePath(remake))} locale={locale} placement="detail" />
+          ) : showGenerate ? (
             <button
               type="button"
               className="rounded-lg bg-[var(--amber)] px-4 py-2 text-sm font-semibold text-[var(--bg)] hover:bg-[var(--amber2)]"
-              onClick={() => router.push(createHref)}
+              onClick={() => {
+                trackPageviewEvent(PAGEVIEW_EVENTS.templateUse, { template: item.id, source: 'detail' });
+                router.push(createHref);
+              }}
             >
               🚀 {t('modal.generateNow')}
             </button>

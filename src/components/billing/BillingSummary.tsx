@@ -2,16 +2,19 @@
 
 import { useState } from 'react';
 import type { BillingSnapshot } from '~/lib/billing/summary';
+import { PAGEVIEW_EVENTS, trackPageviewEvent } from '~/lib/analytics/pageview';
 
 export function BillingSummary({ locale, snapshot, showAdminDownloads = false }: { locale: string; snapshot: BillingSnapshot; showAdminDownloads?: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const buy = async (planId: string) => {
+    trackPageviewEvent(PAGEVIEW_EVENTS.pricingPlan, { plan: planId, paymentMethod: 'card' });
     const response = await fetch('/api/checkout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ planId, locale, paymentMethod: 'card' }) });
     const body = await response.json().catch(() => ({}));
     if (!response.ok || typeof body.url !== 'string') {
       setError('Checkout is unavailable');
       return;
     }
+    trackPageviewEvent(PAGEVIEW_EVENTS.checkoutStart, { plan: planId, paymentMethod: 'card' });
     window.location.assign(body.url);
   };
   const portal = async () => {

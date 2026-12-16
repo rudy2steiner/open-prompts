@@ -8,6 +8,7 @@ import { CREATION_TYPES, creationTypeHref } from '~/lib/generation/creation-type
 import { galleryHref } from '~/lib/prompts/gallery-path';
 import { categoriesHref } from '~/lib/prompts/seo-paths';
 import { SUPPORT_EMAIL } from '~/lib/support/email';
+import { useRemakeCampaignActive } from '~/context/common-context';
 
 export type OpenPromptsSiteFooterProps = {
   locale: string;
@@ -55,6 +56,7 @@ function FooterLink({ href, children, external = false }: { href: string; childr
 
 export function OpenPromptsSiteFooter({ locale, tagline, spacing = 'spaced' }: OpenPromptsSiteFooterProps) {
   const t = useTranslations('OpenPrompts');
+  const remakeActive = useRemakeCampaignActive();
   const line = tagline ?? t('footer.tagline');
   const year = new Date().getFullYear();
   const footerClass =
@@ -82,6 +84,7 @@ export function OpenPromptsSiteFooter({ locale, tagline, spacing = 'spaced' }: O
           <FooterLink href={buildLocaleHref(locale, '/motion-prompts')}>{t('nav.motion')}</FooterLink>
           <FooterLink href={categoriesHref(locale)}>{t('nav.categories')}</FooterLink>
           <FooterLink href={localeHref(locale, '/create')}>{t('nav.create')}</FooterLink>
+          {remakeActive ? <FooterLink href={buildLocaleHref(locale, '/remake')}>{locale === 'zh' ? '免费生成' : 'Generate free'}</FooterLink> : null}
           {CREATION_TYPES.map((type) => (
             <FooterLink key={type.slug} href={creationTypeHref(locale, type.slug)}>
               {t(`creationTypes.types.${type.key}.name`)}

@@ -276,7 +276,8 @@
     "moreWorks": "더 많은 작품"
   },
   "OpenPrompts": {
-    "promo": { "banner": "수많은 템플릿 × GPT Image 2.6｜텍스트 생성·참조 생성·이미지 편집 · 지금 만들기 →", "href": "/ko/create" },
+    "promo": { "banner": "수많은 템플릿 × GPT Image 2.6｜텍스트 생성·참조 생성·이미지 편집 · 지금 만들기 →", "href": "/ko/create", "remake": "신상품 이미지, 프로필 사진, 여행 포스터를 무료로 만들기 →" },
+    "remakeCampaign": { "navigation": "기간 한정 무료", "countdown": "이벤트 종료까지", "ended": "이벤트가 종료되었습니다", "detailBadge": "기간 한정 무료" },
     "header": {
       "language": "언어",
       "themeToggle": "라이트/다크 모드 전환",
@@ -1533,6 +1534,7 @@
       "missingPrompt": "프롬프트 누락",
       "templateRenderFailed": "템플릿 렌더링 실패",
       "generationFailed": "생성 실패",
+      "creditsRefunded": "생성에 실패했습니다. 크레딧은 차감되지 않으며, 미리 차감된 크레딧은 반환되었습니다.",
       "pollingFailed": "폴링 실패",
       "createFailed": "생성 실패",
       "unpricedOffer": "이 설정에는 크레딧 가격이 없습니다. 로그인하면 첫 로그인에 3크레딧이 지급되고, 계정 없이 구매할 수도 있습니다.",

@@ -1,4 +1,4 @@
-const STORAGE_KEY = 'op_user_id_v1';
+export const VISITOR_STORAGE_KEY = 'op_user_id_v1';
 
 function safeUuid() {
   // Browser modern
@@ -10,10 +10,10 @@ function safeUuid() {
 
 export function getOrCreateUserId(): string {
   try {
-    const existing = localStorage.getItem(STORAGE_KEY);
+    const existing = localStorage.getItem(VISITOR_STORAGE_KEY);
     if (existing && existing.trim()) return existing.trim();
     const next = safeUuid();
-    localStorage.setItem(STORAGE_KEY, next);
+    localStorage.setItem(VISITOR_STORAGE_KEY, next);
     return next;
   } catch {
     // If storage is unavailable (private mode), still provide a per-session-ish id.

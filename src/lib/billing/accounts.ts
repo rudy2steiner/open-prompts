@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { getDb } from '~/db/client';
 import { creditAccounts, creditTransactions, generations } from '~/db/schema';
 import { emptyCreditAccount, refundCredits, spendCredits, usableMonthly, type CreditAccount, type CreditSpend } from './ledger';
@@ -78,19 +78,27 @@ export async function persistGenerationCharge(input: {
   return { spent: spent.spent };
 }
 
-export async function markGenerationSucceeded(generationId: string, ownerId: string, images: string[]): Promise<void> {
+export async function markGenerationSucceeded(generationId: string, ownerId: string, images?: string[]): Promise<void> {
   const db = getDb();
-  if (!db || images.length === 0) return;
+  if (!db || images?.length === 0) return;
   const generation = await db.select().from(generations).where(eq(generations.id, generationId)).get();
   if (!generation || generation.ownerId !== ownerId || generation.status === 'failed') return;
-  await db.update(generations).set({ status: 'succeeded', images }).where(eq(generations.id, generationId));
+  await db.update(generations).set({ status: 'succeeded', images: images ?? [] }).where(eq(generations.id, generationId));
 }
 
-export async function refundGenerationCharge(generationId: string): Promise<void> {
+export async function refundGenerationCharge(generationId: string, ownerId: string): Promise<boolean> {
   const db = getDb();
-  if (!db) return;
+  if (!db) return false;
   const generation = await db.select().from(generations).where(eq(generations.id, generationId)).get();
-  if (!generation || generation.status === 'failed') return;
+  if (!generation || generation.ownerId !== ownerId) return false;
+  if (generation.status === 'failed') {
+    const refunds = await db.select({ amount: creditTransactions.amount }).from(creditTransactions).where(and(
+      eq(creditTransactions.referenceId, generationId),
+      eq(creditTransactions.ownerId, ownerId),
+      eq(creditTransactions.kind, 'refund'),
+    ));
+    return refunds.reduce((total, refund) => total + refund.amount, 0) === generation.credits;
+  }
   const current = toAccount(await db.select().from(creditAccounts).where(eq(creditAccounts.ownerId, generation.ownerId)).get()) ?? emptyCreditAccount();
   const restored = refundCredits(current, { monthly: generation.monthlyCredits, purchased: generation.purchasedCredits });
   await db.update(creditAccounts).set({
@@ -114,4 +122,5 @@ export async function refundGenerationCharge(generationId: string): Promise<void
       pool: row.pool,
     })));
   }
+  return writes.length > 0;
 }

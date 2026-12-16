@@ -276,7 +276,8 @@
     "moreWorks": "Weitere Werke"
   },
   "OpenPrompts": {
-    "promo": { "banner": "Tausende Vorlagen × GPT Image 2.6｜Text-, Referenz- und Bildbearbeitung · Jetzt erstellen →", "href": "/de/create" },
+    "promo": { "banner": "Tausende Vorlagen × GPT Image 2.6｜Text-, Referenz- und Bildbearbeitung · Jetzt erstellen →", "href": "/de/create", "remake": "Produktfotos, Profilbilder und Reiseposter gratis erstellen →" },
+    "remakeCampaign": { "navigation": "Nur kurz gratis", "countdown": "Aktion endet in", "ended": "Die Aktion ist beendet", "detailBadge": "Kurz gratis" },
     "header": {
       "language": "Sprache",
       "themeToggle": "Hell-/Dunkelmodus umschalten",
@@ -1533,6 +1534,7 @@
       "missingPrompt": "Fehlende Prompt",
       "templateRenderFailed": "Das Rendern der Vorlage ist fehlgeschlagen",
       "generationFailed": "Generierung fehlgeschlagen",
+      "creditsRefunded": "Die Generierung ist fehlgeschlagen. Es wurden keine Credits berechnet. Reservierte Credits wurden zurückgebucht.",
       "pollingFailed": "Die Abfrage ist fehlgeschlagen",
       "createFailed": "Erstellen fehlgeschlagen",
       "unpricedOffer": "Für diese Einstellung gibt es keinen Credit-Preis. Beim ersten Login gibt es 3 Credits, oder du kaufst ohne Konto.",

@@ -1,5 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
 const file = name => ({ name, mimeType: 'image/png', buffer: png });
@@ -297,6 +299,99 @@ test('local drag/drop, validation and removing selected images preserve previews
     assert.deepEqual(uploads, [], 'selection, drag/drop, validation and removal never upload without submission');
     const resources = await page.evaluate(() => window.uploadPreviews);
     assert.deepEqual(resources.created.slice().sort(), resources.revoked.slice().sort(), 'all local preview URLs released on removal or unmount');
+  });
+});
+
+test('safety rejection shows the credit notice only after the API confirms the refund', async () => {
+  await withPage(1440, async page => {
+    const reason = 'Your request was blocked by the safety policy.';
+    const notice = '生成失败，本次不扣积分。已预扣的积分已退回';
+    let creditsRefunded = false;
+    await page.route('**/api/generations/upload', route => route.fulfill({
+      json: { url: 'https://uploads.example.test/reference.png' },
+    }));
+    await page.route('**/api/generations', route => route.fulfill({
+      json: { status: 'queued', providerJobId: 'atlascloud:test', generationId: 'test' },
+    }));
+    await page.route('**/api/generations/*?generationId=test', route => route.fulfill({
+      json: { status: 'failed', error: reason, creditsRefunded },
+    }));
+    await page.locator('input[type=file]').setInputFiles(file('reference.png'));
+    await page.locator('#op-create-prompt').fill('Convert the reference image to black and white.');
+    const submit = async () => {
+      await page.locator('[data-create-generate]').click();
+      await page.getByRole('dialog').getByRole('button', { name: '继续匿名购买', exact: true }).click();
+      await page.getByRole('status').filter({ hasText: '生成中…' }).waitFor();
+      await page.getByText(reason, { exact: false }).waitFor();
+    };
+    await submit();
+    assert.equal(await page.getByText(notice, { exact: true }).count(), 0);
+
+    creditsRefunded = true;
+    await submit();
+    const refundNotice = page.getByText(notice, { exact: true });
+    await refundNotice.waitFor();
+    assert.ok((await refundNotice.locator('..').innerText()).endsWith(`${reason}\n\n${notice}`));
+  });
+});
+
+test('a synchronous generation result displays the image without polling', async () => {
+  await withPage(1440, async page => {
+    const result = '/api/generations/openai-test/images/0';
+    let polls = 0;
+    await page.route(/\/api\/generations\/openai/, route => {
+      if (new URL(route.request().url()).pathname === result) {
+        return route.fulfill({ body: png, contentType: 'image/png' });
+      }
+      polls += 1;
+      return route.abort();
+    });
+    await page.route('**/api/generations/upload', route => route.fulfill({
+      json: { url: 'https://uploads.example.test/reference.png' },
+    }));
+    await page.route('**/api/generations', route => route.fulfill({
+      json: { provider: 'openai', status: 'succeeded', providerJobId: 'openai:test', generationId: 'openai-test', images: [result] },
+    }));
+    await page.locator('input[type=file]').setInputFiles(file('reference.png'));
+    await page.locator('#op-create-prompt').fill('A watercolor scene');
+    const imageResponse = page.waitForResponse(response => new URL(response.url()).pathname === result && response.ok());
+    await page.locator('[data-create-generate]').click();
+    await page.getByRole('dialog').getByRole('button', { name: '继续匿名购买', exact: true }).click();
+    await imageResponse;
+    const image = page.locator('[data-create-result-grid] img');
+    await image.waitFor();
+    await page.waitForFunction(() => {
+      const src = document.querySelector('[data-create-result-grid] img')?.getAttribute('src');
+      return src && !src.startsWith('data:');
+    }, undefined, { timeout: 5000 });
+    assert.equal(polls, 0);
+  });
+});
+
+test('an inline result is restored from browser storage after reload', async () => {
+  await withPage(1440, async page => {
+    const base64 = readFileSync(join(__dirname, '../public/android-chrome-192x192.png')).toString('base64');
+    await page.route('**/api/generations/upload', route => route.fulfill({
+      json: { url: 'https://uploads.example.test/reference.png' },
+    }));
+    await page.route('**/api/generations', route => route.fulfill({
+      json: { provider: 'openai', status: 'succeeded', providerJobId: 'openai:inline', images: [`data:image/png;base64,${base64}`] },
+    }));
+    await page.locator('input[type=file]').setInputFiles(file('reference.png'));
+    await page.locator('#op-create-prompt').fill('A watercolor scene');
+    await page.locator('[data-create-generate]').click();
+    await page.getByRole('dialog').getByRole('button', { name: '继续匿名购买', exact: true }).click();
+    await page.waitForFunction(() => {
+      const entries = JSON.parse(localStorage.getItem('op_create_history') || '[]');
+      return entries.some(entry => entry.images[0]?.startsWith('local-image:'));
+    });
+    assert.ok(!(await page.evaluate(() => localStorage.getItem('op_create_history'))).includes('base64'));
+    await page.reload();
+    const stage = page.locator('[data-create-stage]');
+    await stage.getByRole('button', { name: '历史', exact: true }).click();
+    const thumbnail = stage.locator('img[src^="blob:"]').first();
+    await thumbnail.evaluate(img => img.decode());
+    assert.equal(await thumbnail.evaluate(img => img.naturalWidth), 192);
   });
 });
 

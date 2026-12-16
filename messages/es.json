@@ -276,7 +276,8 @@
     "moreWorks": "Más obras"
   },
   "OpenPrompts": {
-    "promo": { "banner": "Miles de plantillas × GPT Image 2.6｜Texto, referencia y edición de imágenes · Crear ahora →", "href": "/es/create" },
+    "promo": { "banner": "Miles de plantillas × GPT Image 2.6｜Texto, referencia y edición de imágenes · Crear ahora →", "href": "/es/create", "remake": "Crea gratis imágenes de productos, fotos de perfil y pósteres de viaje →" },
+    "remakeCampaign": { "navigation": "Gratis por tiempo limitado", "countdown": "La oferta termina en", "ended": "La oferta ha terminado", "detailBadge": "Gratis por tiempo limitado" },
     "header": {
       "language": "Idioma",
       "themeToggle": "Alternar modo claro/oscuro",
@@ -1533,6 +1534,7 @@
       "missingPrompt": "Falta el prompt",
       "templateRenderFailed": "Error al renderizar la plantilla",
       "generationFailed": "Generación fallida",
+      "creditsRefunded": "La generación falló. No se cobraron créditos. Los créditos reservados se han devuelto.",
       "pollingFailed": "Error al consultar el estado",
       "createFailed": "Error al crear",
       "unpricedOffer": "Esta opción no tiene precio en créditos. Inicia sesión y recibes 3 créditos la primera vez, o compra sin cuenta.",

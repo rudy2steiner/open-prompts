@@ -1,6 +1,7 @@
 import type { ImageGenerationProvider } from '~/lib/generation/types';
 import { createAtlascloudProvider } from '~/lib/generation/providers/atlascloud';
 import { createReplicateProvider } from '~/lib/generation/providers/replicate';
+import { createOpenAIProvider } from '~/lib/generation/providers/openai';
 
 let cached: Record<string, ImageGenerationProvider> | null = null;
 
@@ -19,6 +20,7 @@ export function getProviderRegistry(): Record<string, ImageGenerationProvider> {
   } catch {
     // optional in some envs
   }
+  if (process.env.OPENAI_API_KEY) providers.openai = createOpenAIProvider();
 
   cached = providers;
   return providers;
@@ -26,6 +28,10 @@ export function getProviderRegistry(): Record<string, ImageGenerationProvider> {
 
 export function getDefaultProviderName() {
   return process.env.DEFAULT_IMAGE_PROVIDER || 'atlascloud';
+}
+
+export function getRemakeProviderName() {
+  return process.env.PROMPT_TRIAL_IMAGE_PROVIDER || getDefaultProviderName();
 }
 
 export function encodeProviderJobId(provider: string, providerJobId: string) {

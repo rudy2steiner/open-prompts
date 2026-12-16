@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { setRequestLocale } from 'next-intl/server';
 import PageComponent from '../../account/PageComponent';
 import { AdminMonitorClient } from '~/components/admin/AdminMonitorClient';
+import { AdminRemakeReport } from '~/components/admin/AdminRemakeReport';
 import { adminAccess } from '~/lib/admin/access';
 import { adminTab, listAdminEvents, listAdminGenerations, listAdminUsers, loadAdminSummary, normalizeAdminPage, type AdminEventRow, type AdminGenerationRow, type AdminPage, type AdminUserRow } from '~/lib/admin/monitor';
 import { emptyBillingSnapshot, loadAdminBilling } from '~/lib/billing/summary';
@@ -24,6 +25,8 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   setRequestLocale(locale);
   const session = await getAuthSession();
   if (adminAccess(isSessionAdmin(session)) !== 'allowed' || !session?.user?.id) notFound();
+
+  if (panel?.[0] === 'remake') return <AdminRemakeReport locale={locale} />;
 
   if (panel?.[0] === 'review' || panel?.[0] === 'prompts') {
     const adminBilling = panel[0] === 'review' ? await loadAdminBilling() : null;

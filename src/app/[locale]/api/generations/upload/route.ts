@@ -1,4 +1,4 @@
-import { atlasUploadUrl, readUploadUrl, uploadFileError } from '~/lib/generation/upload-media';
+import { uploadAtlasReference, uploadFileError } from '~/lib/generation/upload-media';
 
 export async function POST(req: Request) {
   const form = await req.formData().catch(() => null);
@@ -12,15 +12,7 @@ export async function POST(req: Request) {
   const baseUrl = process.env.ATLASCLOUD_BASE_URL || '';
   if (!apiKey || !baseUrl) return Response.json({ error: 'upload_unavailable' }, { status: 503 });
 
-  const outbound = new FormData();
-  outbound.set('file', file, file.name || 'image');
-  const response = await fetch(atlasUploadUrl(baseUrl), {
-    method: 'POST',
-    headers: { authorization: `Bearer ${apiKey}` },
-    body: outbound,
-  }).catch(() => null);
-  if (!response?.ok) return Response.json({ error: 'upload_failed' }, { status: 502 });
-  const url = readUploadUrl(await response.json().catch(() => null));
+  const url = await uploadAtlasReference(file, baseUrl, apiKey);
   if (!url) return Response.json({ error: 'upload_failed' }, { status: 502 });
   return Response.json({ url });
 }

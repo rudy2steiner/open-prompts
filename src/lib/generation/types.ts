@@ -11,11 +11,7 @@ export type GenerationCreateParams = {
   quality?: string;
   count?: number;
   referenceImages?: string[];
-};
-
-export type GenerationCreateResult = {
-  providerJobId: string;
-  status: GenerationStatus;
+  referenceFiles?: File[];
 };
 
 export type GenerationPollResult = {
@@ -25,9 +21,11 @@ export type GenerationPollResult = {
   error?: string;
 };
 
+export type GenerationCreateResult = GenerationPollResult & { failureReason?: 'unsupported_region' };
+
 export type ImageGenerationProvider = {
   provider: string;
   create(params: GenerationCreateParams): Promise<GenerationCreateResult>;
-  poll(providerJobId: string): Promise<GenerationPollResult>;
+  poll?(providerJobId: string): Promise<GenerationPollResult>;
 };
 

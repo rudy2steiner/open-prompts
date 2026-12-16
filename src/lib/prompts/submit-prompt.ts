@@ -13,17 +13,20 @@ import { SUBMIT_CATEGORY_KEYS, type SubmitCategoryKey } from '~/lib/prompts/prom
 
 const CATEGORY_KEYS = new Set<string>(SUBMIT_CATEGORY_KEYS);
 
-const MODEL_IDS = new Set([
+export const SUBMIT_MODEL_IDS = [
   'gptImage2',
+  'nanoBanana3',
   'midjourney',
   'dalle3',
   'flux',
   'sd',
   'ideogram',
-]);
+] as const;
+const MODEL_IDS = new Set<string>(SUBMIT_MODEL_IDS);
 
 const MODEL_LABELS: Record<string, string> = {
   gptImage2: 'GPT Image 2',
+  nanoBanana3: 'Nano Banana 3',
   midjourney: 'Midjourney',
   dalle3: 'DALL·E 3',
   flux: 'Flux',
@@ -166,11 +169,12 @@ export async function insertSubmittedPrompt(
   db: Db,
   value: ParsedSubmitPrompt,
   submittedBy?: string | null,
+  fixedSlug?: string,
 ): Promise<{ id: number; slug: string }> {
   const base = slugify(value.title);
 
   for (let attempt = 0; attempt < 6; attempt++) {
-    const slug = `${base}-${randomBytes(4).toString('hex')}`;
+    const slug = fixedSlug ?? `${base}-${randomBytes(4).toString('hex')}`;
     try {
       const [row] = await db
         .insert(prompts)
@@ -197,7 +201,7 @@ export async function insertSubmittedPrompt(
       return row;
     } catch (e: unknown) {
       const code = typeof e === 'object' && e !== null && 'code' in e ? String((e as { code: unknown }).code) : '';
-      if (isUniqueConstraintError(e) && attempt < 5) continue;
+      if (!fixedSlug && isUniqueConstraintError(e) && attempt < 5) continue;
       throw e;
     }
   }

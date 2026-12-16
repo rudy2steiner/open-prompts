@@ -4,7 +4,7 @@ const PRIVATE = 'private, no-cache, no-store, max-age=0';
 const LOCALE_OPT = 'en|zh|ja|ko|fr|de|es|pt';
 // 列表页、公开详情页与匿名静态页都可缓存；slug 限定小写词元，避免任意路径撑爆缓存键空间。
 const CACHEABLE_PAGE_PATTERN = new RegExp(
-  `^/(?:(?:${LOCALE_OPT})/)?(?:image-prompts(?:/[a-z0-9][a-z0-9-]{0,99})?|motion-prompts(?:/[a-z0-9][a-z0-9-]{0,99})?|pricing|create|submit|category)$`,
+  `^/(?:(?:${LOCALE_OPT})/)?(?:image-prompts(?:/[a-z0-9][a-z0-9-]{0,99})?|motion-prompts(?:/[a-z0-9][a-z0-9-]{0,99})?|pricing|create|submit|category|remake)$`,
 );
 // 详情页与静态营销页内容按构建隔离、几乎不变，TTL 放宽以摊薄爬虫与访客的渲染成本；列表页保持短 TTL。
 const LONG_TTL_PAGE_PATTERN = new RegExp(
@@ -15,7 +15,11 @@ const LOCALE_PREFIX_PATTERN = /^\/(?:en|zh|ja|ko|fr|de|es|pt)\//;
 
 function cacheRequest(request: Request, build: string) {
   const url = new URL(request.url);
-  if (request.method !== 'GET' || !CACHEABLE_PAGE_PATTERN.test(url.pathname) || url.search) return;
+  if (request.method !== 'GET' || !CACHEABLE_PAGE_PATTERN.test(url.pathname)) return;
+  const categoryQuery = url.pathname.endsWith('/remake') && /^\?category=(?:product|portrait|creative)$/.test(url.search)
+    ? url.search
+    : '';
+  if (url.search && !categoryQuery) return;
   if (['range', 'rsc', 'next-router-state-tree', 'next-router-prefetch', 'next-router-segment-prefetch', 'next-action', 'next-url'].some(h => request.headers.has(h))) return;
   const cookies = (request.headers.get('cookie') ?? '').split(';').map(c => c.trim()).filter(Boolean);
   const localeCookie = cookies.find(c => c.startsWith('NEXT_LOCALE=')) ?? '';
@@ -28,18 +32,21 @@ function cacheRequest(request: Request, build: string) {
     // 带语言前缀的路径渲染结果与 Accept-Language/Cookie 无关；键只含路径。
     // 否则爬虫轮换请求头会把缓存键打散（上线首日 9 小时 4.4k miss、仅 2 hit）。
     url.pathname = `/__edge-cache/gallery-html/${encodeURIComponent(build)}/${encodeURIComponent(url.pathname)}`;
-    url.search = '';
+    url.search = categoryQuery;
     return { key: new Request(url), publicRequest: new Request(request, { headers }) };
   }
   // 无前缀路径存在语言协商，键保留归一化后的主语言与 locale Cookie。
   const primary = (language.split(',')[0] ?? '').split(';')[0].split('-')[0].trim().slice(0, 8).toLowerCase();
   url.pathname = `/__edge-cache/gallery-html/${encodeURIComponent(build)}/${encodeURIComponent(url.pathname)}`;
-  url.search = new URLSearchParams({ language: primary, locale: localeCookie }).toString();
+  const search = new URLSearchParams(categoryQuery);
+  search.set('language', primary);
+  search.set('locale', localeCookie);
+  url.search = search.toString();
   if (localeCookie) headers.set('cookie', localeCookie);
   return { key: new Request(url), publicRequest: new Request(request, { headers }) };
 }
 
-/** 公开列表页与详情页的匿名 HTML；RSC/API/筛选保留原请求。 */
+/** 缓存公开页面的匿名 HTML；RSC 和 API 保留原请求。 */
 export async function serveGalleryHtml(request: Request, render: (request: Request) => Promise<Response>, cache: HtmlCache | undefined, ctx: Context, build: string) {
   const entry = cacheRequest(request, build);
   if (!entry) return render(request);

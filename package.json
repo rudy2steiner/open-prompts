@@ -28,6 +28,7 @@
     "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@fluentui/react": "^8.114.0",
     "@formatjs/intl-localematcher": "^0.5.4",
     "@headlessui/react": "^1.7.18",
@@ -45,9 +46,10 @@
     "moment": "^2.30.1",
     "monaco-editor": "0.43.0",
     "negotiator": "^1.0.0",
-    "next": "16.4.2",
+    "next": "16.4.6",
     "next-auth": "4.24.15",
     "next-intl": "4.14.9",
+    "zod": "4.6.7",
     "postgres": "^3.4.9",
     "rc-picker": "^4.6.12",
     "react": "^18",

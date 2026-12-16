@@ -38,7 +38,7 @@ function mapStatus(status?: string): GenerationPollResult['status'] {
   return 'queued';
 }
 
-export function createAtlascloudProvider(): ImageGenerationProvider {
+export function createAtlascloudProvider(): ReturnType<typeof createAtlascloudProviderWithOptions> {
   return createAtlascloudProviderWithOptions();
 }
 
@@ -88,7 +88,7 @@ function coerceQuality(q?: string): 'low' | 'medium' | 'high' | undefined {
   return undefined;
 }
 
-export function createAtlascloudProviderWithOptions(opts?: { baseUrl?: string; apiKey?: string }): ImageGenerationProvider {
+export function createAtlascloudProviderWithOptions(opts?: { baseUrl?: string; apiKey?: string }): Required<ImageGenerationProvider> {
   const baseUrl = opts?.baseUrl ?? process.env.ATLASCLOUD_BASE_URL;
   const apiKey = opts?.apiKey ?? process.env.ATLASCLOUD_API_KEY;
 

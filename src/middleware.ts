@@ -11,6 +11,7 @@ const localeMiddleware = createMiddleware({
 });
 
 export default function middleware(request: NextRequest) {
+  if (request.nextUrl.pathname === '/mcp') return NextResponse.next();
   const api = /^\/(?:en\/|zh\/|ja\/|ko\/|fr\/|de\/|es\/|pt\/)?api(?:\/|$)/.test(request.nextUrl.pathname);
   if (api && process.env.DB_MIGRATION_MODE === 'read-only') {
     return NextResponse.json({ error: 'Database migration in progress. Please retry shortly.' }, {

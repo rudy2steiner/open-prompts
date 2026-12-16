@@ -16,6 +16,11 @@ export function isModelComingSoon(model: string): boolean {
   return atlasModelSlug(model, 'edit') === 'google/nano-banana-2/edit';
 }
 
+export function providerForImageModel(provider: string, model: string): string {
+  if (isModelComingSoon(model)) return 'atlascloud';
+  return provider;
+}
+
 export function referenceImageLimit(model: string): number | null {
   const slug = atlasModelSlug(model, 'edit');
   return slug ? REFERENCE_IMAGE_LIMITS[slug] ?? null : null;

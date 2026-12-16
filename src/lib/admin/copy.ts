@@ -15,6 +15,8 @@ export type AdminCopy = {
   spent: string;
   created: string;
   model: string;
+  generationStandard: string;
+  generationRemake: string;
   credits: string;
   status: string;
   plan: string;
@@ -46,6 +48,8 @@ const en: AdminCopy = {
   spent: 'Spent',
   created: 'Created',
   model: 'Model',
+  generationStandard: 'Standard',
+  generationRemake: 'Free campaign',
   credits: 'Credits',
   status: 'Status',
   plan: 'Plan',
@@ -80,6 +84,8 @@ const copy: Record<string, AdminCopy> = {
     spent: '已消耗',
     created: '时间',
     model: '模型',
+    generationStandard: '普通生成',
+    generationRemake: '免费活动',
     credits: '积分',
     status: '状态',
     plan: '套餐',

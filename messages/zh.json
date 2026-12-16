@@ -276,7 +276,8 @@
     "moreWorks": "更多作品"
   },
   "OpenPrompts": {
-    "promo": { "banner": "海量模板 × GPT Image 2.6｜文生图、参考生图、图片编辑 · 立即创作 →", "href": "/zh/create" },
+    "promo": { "banner": "海量模板 × GPT Image 2.6｜文生图、参考生图、图片编辑 · 立即创作 →", "href": "/zh/create", "remake": "上新做商品图、换头像、做旅行海报，免费生成 →" },
+    "remakeCampaign": { "navigation": "限时免费", "countdown": "距离活动结束", "ended": "活动已结束", "detailBadge": "限免" },
     "header": {
       "language": "切换语言",
       "themeToggle": "切换浅色/深色模式",
@@ -1533,6 +1534,7 @@
       "missingPrompt": "缺少提示词",
       "templateRenderFailed": "模板渲染失败",
       "generationFailed": "生成失败",
+      "creditsRefunded": "生成失败，本次不扣积分。已预扣的积分已退回",
       "pollingFailed": "轮询失败",
       "createFailed": "创建失败",
       "unpricedOffer": "当前参数没有积分价格。可以登录，首次登录送 3 积分，也可以不登录直接购买积分。",

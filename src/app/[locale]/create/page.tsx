@@ -3,7 +3,8 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { getPromptGallery } from '~/lib/prompts/get-prompt-gallery';
 import { buildPageMetadata, normalizeLocale } from '~/lib/seo/metadata';
 import PageComponent from './PageComponent';
-import { getDefaultProviderName } from '~/lib/generation/registry';
+import { getDefaultProviderName, getRemakeProviderName } from '~/lib/generation/registry';
+import { isRemakeTemplate, remakeCampaignActive } from '~/lib/generation/remake-campaign';
 
 export const revalidate = 300;
 
@@ -41,19 +42,23 @@ export default async function Page({
 }) {
   const { locale: raw } = await params;
   const query = await searchParams;
+  const template = firstValue(query.template);
+  const remake = firstValue(query.remake) === '1' && isRemakeTemplate(template)
+    && remakeCampaignActive(process.env.PROMPT_TRIAL_START) ? template : undefined;
   const locale = normalizeLocale(raw);
   setRequestLocale(locale);
   const prompts = await getPromptGallery();
   return <PageComponent
     locale={locale}
     prompts={prompts}
-    provider={getDefaultProviderName().toLowerCase()}
+    provider={(remake ? getRemakeProviderName() : getDefaultProviderName()).toLowerCase()}
     initialQuery={{
-      template: firstValue(query.template),
+      template,
       templateId: firstValue(query.templateId),
       id: firstValue(query.id),
       demo: firstValue(query.demo),
-      mode: firstValue(query.mode),
+      mode: remake ? 'reference' : firstValue(query.mode),
+      remake,
     }}
   />;
 }

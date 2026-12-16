@@ -9,9 +9,10 @@ import '../image-prompts/gallery-page.css';
 import { PromptGallerySwipeViewer } from '~/components/prompt-gallery/PromptGallerySwipeViewer';
 import { CreateTemplatePicker } from '~/components/create/CreateTemplatePicker';
 import { GenerationImageTile } from '~/components/create/GenerationImageTile';
+import { GenerationWaiting } from '~/components/generation/GenerationWaiting';
 import { OpenPromptsSiteFooter } from '~/components/open-prompts/OpenPromptsSiteFooter';
 import { OpenPromptsSiteHeader } from '~/components/open-prompts/OpenPromptsSiteHeader';
-import { IMAGE_RESOLUTIONS, isModelComingSoon, modelDisplayLabel, PROVIDER_CAPABILITIES, qualityDisplayLabel, referenceImageLimit } from '~/lib/generation/capabilities';
+import { IMAGE_RESOLUTIONS, isModelComingSoon, modelDisplayLabel, PROVIDER_CAPABILITIES, providerForImageModel, qualityDisplayLabel, referenceImageLimit } from '~/lib/generation/capabilities';
 import { createHistoryStore, HISTORY_STORAGE_KEY, type HistoryEntry } from '~/lib/create/history';
 import { createHistoryImageCache, HISTORY_IMAGE_PLACEHOLDER, isHistoryImageSource } from '~/lib/create/history-images';
 import { CREATION_TYPES, creationTypeHref, createWithModeHref, type CreateImageMode, parseCreateImageMode, pickCreationTypeInspiration } from '~/lib/generation/creation-types';
@@ -26,6 +27,9 @@ import { getOrCreateUserId } from '~/lib/credits/fingerprint';
 import { localeApiPath } from '~/lib/locale-api-path';
 import { galleryCoverUrl } from '~/lib/prompts/gallery-cover-url';
 import { resolveCreationSiteDemo } from '~/lib/generation/creation-showcase-media';
+import { remakeCreatePath, REMAKE_TEMPLATES, type RemakeTemplate } from '~/lib/generation/remake-campaign';
+import { trackRemake } from '~/lib/analytics/remake-events';
+import { PAGEVIEW_EVENTS, trackPageviewEvent } from '~/lib/analytics/pageview';
 
 const historyColumnCount = (width: number) => width >= 640 ? 4 : 2;
 
@@ -42,6 +46,7 @@ type Props = {
     id?: string;
     demo?: string;
     mode?: string;
+    remake?: RemakeTemplate;
   };
 };
 
@@ -85,6 +90,12 @@ type CreateHeroBlock = {
 type InternalConfigCopy = { title: string; body: string; steps: string[] };
 
 export default function PageComponent({ locale, prompts, provider, initialQuery = {} }: Props) {
+  const remake = initialQuery.remake;
+  const [remakeId, setRemakeId] = useState<string | null>(null);
+  const recordedSuccess = useRef<string | null>(null);
+  const remakeUnavailable = locale === 'zh'
+    ? '免费生成暂不可用。'
+    : 'Free generation is unavailable.';
   const t = useTranslations('OpenPrompts');
   const [selectedId, setSelectedId] = useState<string>('');
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
@@ -114,6 +125,7 @@ export default function PageComponent({ locale, prompts, provider, initialQuery 
   const [billingOpen, setBillingOpen] = useState(false);
   const [promptText, setPromptText] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [creditsRefunded, setCreditsRefunded] = useState(false);
 
   const [aspectRatio, setAspectRatio] = useState<string>('9:16');
   const [resolution, setResolution] = useState<ImageResolution>('1k');
@@ -281,7 +293,7 @@ export default function PageComponent({ locale, prompts, provider, initialQuery 
   useEffect(() => {
     let storage: Storage | null = null;
     try { storage = window.localStorage; } catch {}
-    const store = createHistoryStore(storage, (update) => navigator.locks.request(HISTORY_STORAGE_KEY, update));
+    const store = createHistoryStore(storage, async (update) => await navigator.locks.request(HISTORY_STORAGE_KEY, update));
     historyStoreRef.current = store;
     const cache = createHistoryImageCache(store.imageSources, imageTransport, setCachedImages);
     historyImageCacheRef.current = cache;
@@ -322,13 +334,14 @@ export default function PageComponent({ locale, prompts, provider, initialQuery 
   useEffect(() => {
     // reset when switching prompt
     if (generationInFlightRef.current) return;
-    if (item) setPromptText(siteDemo?.prompt ?? item.prompt);
+    if (remake) setPromptText(REMAKE_TEMPLATES[remake].prompt ?? item?.prompt ?? '');
+    else if (item) setPromptText(siteDemo?.prompt ?? item.prompt);
     setError(null);
     setUiState('idle');
     setProviderJobId(null);
     setGenerationId(null);
     setImages([]);
-  }, [selectedId, item?.prompt, siteDemo]);
+  }, [selectedId, item?.prompt, siteDemo, remake]);
 
   useEffect(() => {
     if (uiState !== 'succeeded') return;
@@ -347,7 +360,19 @@ export default function PageComponent({ locale, prompts, provider, initialQuery 
     };
 
     const store = historyStoreRef.current!;
-    void store.add(entry).then(() => setHistory(store.read()));
+    if (images.every(image => image.startsWith('data:image/png;base64,'))) {
+      const cache = historyImageCacheRef.current;
+      if (!cache) return;
+      const keys = images.map((_, index) => `local-image:${entry.id}:${index}`);
+      void store.add({ ...entry, images: keys }, () => cache.storeLocal(keys, images)).then(() => {
+        setHistory(store.read());
+        setImages(current => current === images ? keys : current);
+      }).catch(() => {
+        // The live result remains available if this browser rejects local storage.
+      });
+    } else {
+      void store.add(entry).then(() => setHistory(store.read()));
+    }
   }, [uiState, images, providerJobId]);
 
   useEffect(() => {
@@ -358,7 +383,9 @@ export default function PageComponent({ locale, prompts, provider, initialQuery 
     const tick = async () => {
       try {
         const statusPath = localeApiPath(locale, `/api/generations/${encodeURIComponent(providerJobId)}`);
-        const statusUrl = generationId
+        const statusUrl = remakeId
+          ? `${statusPath}?remakeId=${encodeURIComponent(remakeId)}`
+          : generationId
           ? `${statusPath}?generationId=${encodeURIComponent(generationId)}`
           : statusPath;
         const res = await fetch(statusUrl, { cache: 'no-store' }).then((r) => r.json());
@@ -368,6 +395,10 @@ export default function PageComponent({ locale, prompts, provider, initialQuery 
           return;
         }
         if (res?.status === 'succeeded') {
+          if (res.images?.length && recordedSuccess.current !== providerJobId) {
+            recordedSuccess.current = providerJobId;
+            void trackPageviewEvent(PAGEVIEW_EVENTS.generationSuccess, { source: remakeId ? 'remake' : 'standard' });
+          }
           setUiState('succeeded');
           setImages(Array.isArray(res.images) ? res.images : []);
           notifyCreditsChanged();
@@ -375,7 +406,8 @@ export default function PageComponent({ locale, prompts, provider, initialQuery 
         }
         setUiState('failed');
         notifyCreditsChanged();
-        setError(res?.error || t('gen.generationFailed'));
+        setCreditsRefunded(res?.creditsRefunded === true);
+        setError(res?.error === 'remake_unavailable' ? remakeUnavailable : res?.error || t('gen.generationFailed'));
       } catch (e: any) {
         if (cancelled) return;
         setUiState('failed');
@@ -389,9 +421,9 @@ export default function PageComponent({ locale, prompts, provider, initialQuery 
       cancelled = true;
       clearInterval(interval);
     };
-  }, [generationId, locale, providerJobId, uiState, t]);
+  }, [generationId, locale, providerJobId, uiState, t, remakeId, remakeUnavailable]);
 
-  const maxReferenceImages = referenceImageLimit(model || item?.model || 'GPT Image 2');
+  const maxReferenceImages = remake ? 1 : referenceImageLimit(model || item?.model || 'GPT Image 2');
   const promptValidationError =
     !promptText.trim()
       ? t('gen.missingPrompt')
@@ -401,6 +433,7 @@ export default function PageComponent({ locale, prompts, provider, initialQuery 
           ? t('gen.referenceLimit', { max: maxReferenceImages })
           : null;
   const canGenerate =
+    !(remake && uiState === 'succeeded') &&
     !promptValidationError &&
     (imageMode === 'text' || !uploadingImages) &&
     (uiState === 'idle' || uiState === 'failed' || uiState === 'succeeded');
@@ -408,7 +441,8 @@ export default function PageComponent({ locale, prompts, provider, initialQuery 
 
   const hero = useMemo(() => t.raw('createPage.hero' as any) as CreateHeroBlock, [t]);
 
-  const createSize = pickAtlasSize(aspectRatio, provider === 'atlascloud' ? resolution : undefined);
+  const supportsResolution = provider === 'atlascloud' || provider === 'openai';
+  const createSize = pickAtlasSize(aspectRatio, supportsResolution ? resolution : undefined);
   const buttonCredits = generateButtonCredits({
     byok: false,
     model: model || item?.model || 'GPT Image 2',
@@ -420,7 +454,9 @@ export default function PageComponent({ locale, prompts, provider, initialQuery 
   });
   const generateLabel = generationInFlight
     ? t('gen.generating')
-    : `${t('gen.generate')} · ${buttonCredits == null ? t('gen.unpricedLabel') : t('pricingPage.credits', { count: buttonCredits })}`;
+    : remake
+      ? (locale === 'zh' ? '免费生成' : 'Generate free')
+      : `${t('gen.generate')} · ${buttonCredits == null ? t('gen.unpricedLabel') : t('pricingPage.credits', { count: buttonCredits })}`;
 
   const onReferenceFile = (file: File) => {
     const invalid = uploadFileError(file);
@@ -486,6 +522,12 @@ export default function PageComponent({ locale, prompts, provider, initialQuery 
 
   const onGenerate = async (skipAuth = false) => {
     if (generationInFlightRef.current || (imageMode !== 'text' && uploadingImages)) return;
+    if (remake && uiState === 'succeeded') return;
+    if (remake && authStatus !== 'authenticated') {
+      const callback = window.location.pathname + window.location.search;
+      window.location.assign(`${localeApiPath(locale, '/login')}?callbackUrl=${encodeURIComponent(callback)}`);
+      return;
+    }
     const p = promptText.trim();
     if (promptValidationError) {
       setError(promptValidationError);
@@ -495,7 +537,7 @@ export default function PageComponent({ locale, prompts, provider, initialQuery 
       setBillingOpen(true);
       return;
     }
-    if (buttonCredits == null) {
+    if (!remake && buttonCredits == null) {
       if (skipAuth || authStatus !== 'authenticated') {
         window.location.assign(localeApiPath(locale, '/pricing'));
         return;
@@ -504,26 +546,33 @@ export default function PageComponent({ locale, prompts, provider, initialQuery 
       setUiState('idle');
       return;
     }
-    const submittedSettings = { prompt: p, model: model || item?.model || 'GPT Image 2', aspectRatio, resolution, quality, count };
+    const submittedSettings = remake
+      ? { prompt: p, model: 'GPT Image 2', aspectRatio: REMAKE_TEMPLATES[remake].aspectRatio, resolution: '1k' as const, quality: '1k', count: 1 }
+      : { prompt: p, model: model || item?.model || 'GPT Image 2', aspectRatio, resolution, quality, count };
+    const submittedProvider = providerForImageModel(provider, submittedSettings.model);
+    setCreditsRefunded(false);
     submittedSettingsRef.current = submittedSettings;
     generationInFlightRef.current = true;
     setError(null);
     setUiState('queued');
     setProviderJobId(null);
     setGenerationId(null);
+    setRemakeId(null);
     setImages([]);
     setResultTab('current');
     requestAnimationFrame(() => {
       document.querySelector('[data-create-stage]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
     try {
-      const balance = await fetch('/api/billing/balance', { cache: 'no-store' }).then((response) => response.json()).catch(() => ({ balance: 0 }));
-      if (shouldOpenPricing({ byok: false, credits: buttonCredits, balance: Number(balance.balance || 0) })) {
-        window.location.assign(localeApiPath(locale, '/pricing'));
-        return;
+      if (!remake) {
+        const balance = await fetch('/api/billing/balance', { cache: 'no-store' }).then((response) => response.json()).catch(() => ({ balance: 0 }));
+        if (shouldOpenPricing({ byok: false, credits: buttonCredits, balance: Number(balance.balance || 0) })) {
+          window.location.assign(localeApiPath(locale, '/pricing'));
+          return;
+        }
       }
       const submittedReferenceImages: string[] = [];
-      if (imageMode !== 'text') {
+      if (imageMode !== 'text' && submittedProvider !== 'openai') {
         for (const image of referenceItems) {
           if (image.url) {
             submittedReferenceImages.push(image.url);
@@ -536,10 +585,11 @@ export default function PageComponent({ locale, prompts, provider, initialQuery 
             form.set('file', resource.file);
             const response = await fetch(localeApiPath(locale, '/api/generations/upload'), { method: 'POST', body: form, signal: resource.controller.signal });
             const data = await response.json().catch(() => ({}));
-            if (!response.ok || typeof data.url !== 'string' || !data.url.startsWith('https://')) throw new Error(t('gen.uploadFailed'));
+            const reference = data.url;
+            if (!response.ok || typeof reference !== 'string' || !reference.startsWith('https://')) throw new Error(t('gen.uploadFailed'));
             if (!referenceResourcesRef.current.has(image.id)) return;
-            submittedReferenceImages.push(data.url);
-            setReferenceItems((items) => items.map((entry) => entry.id === image.id ? { ...entry, url: data.url, status: 'ready' } : entry));
+            submittedReferenceImages.push(reference);
+            setReferenceItems((items) => items.map((entry) => entry.id === image.id ? { ...entry, url: reference, status: 'ready' } : entry));
           } catch (error) {
             if (!referenceResourcesRef.current.has(image.id)) return;
             setReferenceItems((items) => items.map((entry) => entry.id === image.id ? { ...entry, status: 'failed' } : entry));
@@ -547,20 +597,46 @@ export default function PageComponent({ locale, prompts, provider, initialQuery 
           }
         }
       }
+      const settings = {
+        ...submittedSettings,
+        resolution: supportsResolution ? submittedSettings.resolution : undefined,
+        path: imagePath,
+        remake,
+        referenceImages: submittedReferenceImages,
+      };
+      const headers = new Headers({ 'x-op-user-id': getOrCreateUserId() });
+      let body: BodyInit;
+      if (submittedProvider === 'openai' && imageMode !== 'text') {
+        const form = new FormData();
+        form.set('settings', JSON.stringify(settings));
+        for (const image of referenceItems) form.append('reference', referenceResourcesRef.current.get(image.id)!.file);
+        body = form;
+      } else {
+        headers.set('content-type', 'application/json');
+        body = JSON.stringify(settings);
+      }
+      const source = remake ? 'remake' : 'standard';
+      void trackPageviewEvent(PAGEVIEW_EVENTS.generationSubmit, { source });
       const res = await fetch(localeApiPath(locale, '/api/generations'), {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-op-user-id': getOrCreateUserId() },
-        body: JSON.stringify({
-          ...submittedSettings,
-          resolution: provider === 'atlascloud' ? submittedSettings.resolution : undefined,
-          path: imagePath,
-          referenceImages: submittedReferenceImages,
-        }),
+        headers,
+        body,
       }).then((r) => r.json());
 
-      if (res?.error) throw new Error(res.error);
+      const refunded = res?.creditsRefunded === true;
+      setCreditsRefunded(refunded);
+      if (refunded) notifyCreditsChanged();
+      if (res?.error) throw new Error(res.error === 'remake_unavailable' ? remakeUnavailable : res.error);
       setProviderJobId(res.providerJobId);
       setGenerationId(res.generationId ?? null);
+      setRemakeId(res.remakeId ?? null);
+      if (res.status === 'succeeded' && Array.isArray(res.images)) {
+        if (res.images.length && res.providerJobId && recordedSuccess.current !== res.providerJobId) {
+          recordedSuccess.current = res.providerJobId;
+          void trackPageviewEvent(PAGEVIEW_EVENTS.generationSuccess, { source });
+        }
+        setImages(res.images);
+      }
       setUiState(res.status || 'queued');
       notifyCreditsChanged();
     } catch (e: any) {
@@ -635,7 +711,7 @@ export default function PageComponent({ locale, prompts, provider, initialQuery 
         <OpenPromptsSiteHeader
           locale={locale}
           activeNav="create"
-          langPathSuffix="/create"
+          langPathSuffix={remake ? remakeCreatePath(remake) : '/create'}
           stickyZClass="z-50"
         />
 
@@ -649,6 +725,19 @@ export default function PageComponent({ locale, prompts, provider, initialQuery 
               className="relative z-10 bg-[var(--surface)] lg:border-r lg:border-[var(--border2)]"
             >
             <div className="p-3 pb-20 sm:p-4 sm:pb-20 lg:pb-4">
+              {remake ? (
+                <div className="mb-3 rounded-xl border border-[var(--border)] p-3 text-sm">
+                  <p className="font-semibold">{locale === 'zh' ? '免费生成' : 'Generate free'}</p>
+                  <p className="mt-1 text-[var(--text2)]">
+                    {locale === 'zh' ? '上传照片，生成后可下载。' : 'Upload a photo and download the result.'}
+                  </p>
+                  {authStatus === 'unauthenticated' ? (
+                    <a className="mt-2 inline-block underline" href={`${localeApiPath(locale, '/login')}?callbackUrl=${encodeURIComponent(localeApiPath(locale, remakeCreatePath(remake)))}`}>
+                      {locale === 'zh' ? '登录试用' : 'Sign in to try'}
+                    </a>
+                  ) : null}
+                </div>
+              ) : null}
               <div className="mb-3 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-3">
                 {item ? (
                   <div className="flex items-center gap-3">
@@ -775,6 +864,7 @@ export default function PageComponent({ locale, prompts, provider, initialQuery 
                       <select
                         className={SELECT_CLASS}
                         value={imageMode}
+                        disabled={Boolean(remake)}
                         onChange={(e) => setImageMode(e.target.value as CreateImageMode)}
                       >
                         <option value="text">{t('gen.textToImage')}</option>
@@ -873,7 +963,7 @@ export default function PageComponent({ locale, prompts, provider, initialQuery 
                     ) : null}
                   </div>
                   <div className="mt-5 grid gap-4" data-create-controls>
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className={remake ? 'hidden' : 'grid grid-cols-2 gap-4'}>
                       <label className="col-span-2 grid min-w-0 gap-1.5">
                         <span className="text-[11px] font-medium text-[var(--text3)]">{t('createPage.modelTitle')}</span>
                         <select className={SELECT_CLASS} value={model} onChange={(e) => setModel(e.target.value)}>
@@ -887,7 +977,7 @@ export default function PageComponent({ locale, prompts, provider, initialQuery 
                           })}
                         </select>
                       </label>
-                      <label className={`grid min-w-0 gap-1.5${provider === 'atlascloud' ? '' : ' col-span-2'}`}>
+                      <label className={`grid min-w-0 gap-1.5${supportsResolution ? '' : ' col-span-2'}`}>
                         <span className="text-[11px] font-medium text-[var(--text3)]">{t('gen.aspectRatio')}</span>
                         <select
                           className={SELECT_CLASS}
@@ -905,7 +995,7 @@ export default function PageComponent({ locale, prompts, provider, initialQuery 
                         </select>
                       </label>
 
-                      {provider === 'atlascloud' ? (
+                      {supportsResolution ? (
                         <>
                           <label className="grid min-w-0 gap-1.5">
                             <span className="text-[11px] font-medium text-[var(--text3)]">{t('gen.resolution')}</span>
@@ -961,6 +1051,7 @@ export default function PageComponent({ locale, prompts, provider, initialQuery 
                 <div className="mt-4 rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-400">
                   {t('gen.failedPrefix')}
                   {error || t('gen.tryAgain')}
+                  {creditsRefunded ? <p className="mt-2">{t('gen.creditsRefunded')}</p> : null}
                   {internalConfigHint ? (
                     <div className="mt-3 rounded-lg border border-[var(--border)] bg-[color-mix(in_oklab,var(--bg)_70%,transparent)] p-3 text-[12px] text-[var(--text2)]">
                       <div className="font-semibold text-[var(--text)]">{internalConfigHint.title}</div>
@@ -1058,19 +1149,15 @@ export default function PageComponent({ locale, prompts, provider, initialQuery 
                           >
                             {providerJobId}
                           </span>
-                        ) : (
+                        ) : !generationInFlight ? (
                           <span className="text-[10px] font-normal normal-case tracking-normal text-[var(--text3)]">
                             {railCopy.jobIdle}
                           </span>
-                        )}
+                        ) : null}
                       </div>
                       <div className="mt-3 flex h-[240px] min-h-0 flex-col justify-center lg:h-[280px]">
                         {uiState === 'queued' || uiState === 'running' ? (
-                          <div data-create-result-grid className={`grid h-full min-h-0 auto-rows-fr gap-3 ${count > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
-                            {Array.from({ length: Math.max(1, count) }).map((_, i) => (
-                              <div key={i} className="h-full w-full animate-pulse rounded-xl bg-[var(--surface2)]" />
-                            ))}
-                          </div>
+                          <GenerationWaiting label={t(uploadingImages ? 'gen.uploading' : 'gen.generating')} />
                         ) : images.length ? (
                           <div data-create-result-grid className={`grid h-full min-h-0 auto-rows-fr gap-3 ${images.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
                             {images.map((u, idx) => {
@@ -1103,6 +1190,15 @@ export default function PageComponent({ locale, prompts, provider, initialQuery 
                           emptyHintCard(railCopy.currentEmpty, true)
                         )}
                       </div>
+                      {remake && uiState === 'succeeded' && images.length ? (
+                        <a
+                          href={`${localeApiPath(locale, '/pricing')}?utm_campaign=remake&utm_content=${remake}`}
+                          onClick={() => trackRemake(remake, 'buy')}
+                          className="mt-3 self-start rounded-lg bg-[var(--amber)] px-4 py-2 text-sm font-semibold text-[var(--bg)]"
+                        >
+                          {locale === 'zh' ? '购买积分 · US$4.90' : 'Buy credits · US$4.90'}
+                        </a>
+                      ) : null}
                     </div>
 
                     <div className={resultTab === 'history' ? 'flex flex-1 flex-col' : 'hidden'}>

@@ -276,7 +276,8 @@
     "moreWorks": "Plus d'œuvres"
   },
   "OpenPrompts": {
-    "promo": { "banner": "Des milliers de modèles × GPT Image 2.6｜Texte, référence et retouche d’image · Créer →", "href": "/fr/create" },
+    "promo": { "banner": "Des milliers de modèles × GPT Image 2.6｜Texte, référence et retouche d’image · Créer →", "href": "/fr/create", "remake": "Créez gratuitement vos visuels produit, photos de profil et affiches de voyage →" },
+    "remakeCampaign": { "navigation": "Gratuit temporairement", "countdown": "L’offre se termine dans", "ended": "L’offre est terminée", "detailBadge": "Gratuit temporairement" },
     "header": {
       "language": "Langue",
       "themeToggle": "Basculer entre le mode clair/sombre",
@@ -1533,6 +1534,7 @@
       "missingPrompt": "Prompt manquante",
       "templateRenderFailed": "Échec du rendu du modèle",
       "generationFailed": "Échec de la génération",
+      "creditsRefunded": "La génération a échoué. Aucun crédit n’a été débité. Les crédits réservés ont été restitués.",
       "pollingFailed": "Échec du sondage",
       "createFailed": "Échec de la création",
       "unpricedOffer": "Ce réglage n'a pas de prix en crédits. Connectez-vous pour recevoir 3 crédits au premier login, ou achetez sans compte.",

@@ -22,3 +22,14 @@ export function uploadFileError(file: { type: string; size: number }): 'type' | 
   if (file.size < 1 || file.size > MAX_UPLOAD_BYTES) return 'size';
   return null;
 }
+
+export async function uploadAtlasReference(file: File, baseUrl: string, apiKey: string): Promise<string | null> {
+  const body = new FormData();
+  body.set('file', file, file.name || 'image');
+  const response = await fetch(atlasUploadUrl(baseUrl), {
+    method: 'POST',
+    headers: { authorization: `Bearer ${apiKey}` },
+    body,
+  }).catch(() => null);
+  return response?.ok ? readUploadUrl(await response.json().catch(() => null)) : null;
+}

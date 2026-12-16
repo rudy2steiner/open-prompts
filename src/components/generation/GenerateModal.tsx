@@ -8,6 +8,7 @@ import { IMAGE_RESOLUTIONS, modelDisplayLabel, PROVIDER_CAPABILITIES, qualityDis
 import { notifyCreditsChanged } from '~/lib/billing/credits-changed';
 import { generateButtonCredits, shouldOpenPricing } from '~/lib/billing/generation-charge';
 import { GenerationBillingPrompt, generationBillingOffer } from '~/components/generation/GenerationBillingPrompt';
+import { GenerationWaiting } from '~/components/generation/GenerationWaiting';
 import { signIn, useSession } from 'next-auth/react';
 import { pickAtlasSize } from '~/lib/generation/providers/atlascloud';
 import type { ImageResolution } from '~/lib/generation/types';
@@ -36,6 +37,7 @@ export function GenerateModal({ open, onClose, locale, item }: Props) {
   const [values, setValues] = useState<Record<string, any>>({});
   const [rendered, setRendered] = useState<{ prompt: string; negativePrompt?: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [creditsRefunded, setCreditsRefunded] = useState(false);
 
   const [provider, setProvider] = useState<string>('atlascloud');
   const [model, setModel] = useState<string>('GPT Image 2.6 Sunburst');
@@ -109,6 +111,7 @@ export function GenerateModal({ open, onClose, locale, item }: Props) {
         }
         setUiState('failed');
         notifyCreditsChanged();
+        setCreditsRefunded(res?.creditsRefunded === true);
         setError(res?.error || t('gen.generationFailed'));
       } catch (e: any) {
         if (cancelled) return;
@@ -153,6 +156,7 @@ export function GenerateModal({ open, onClose, locale, item }: Props) {
       window.location.assign(localeApiPath(locale, '/pricing'));
       return;
     }
+    setCreditsRefunded(false);
     setError(null);
     setUiState('queued');
     setImages([]);
@@ -174,9 +178,13 @@ export function GenerateModal({ open, onClose, locale, item }: Props) {
         }),
       }).then((r) => r.json());
 
+      const refunded = res?.creditsRefunded === true;
+      setCreditsRefunded(refunded);
+      if (refunded) notifyCreditsChanged();
       if (res?.error) throw new Error(res.error);
       setGenerationId(typeof res.generationId === 'string' ? res.generationId : null);
       setProviderJobId(res.providerJobId);
+      if (res.status === 'succeeded' && Array.isArray(res.images)) setImages(res.images);
       setUiState(res.status || 'queued');
       notifyCreditsChanged();
     } catch (e: any) {
@@ -344,7 +352,12 @@ export function GenerateModal({ open, onClose, locale, item }: Props) {
                   ? t('gen.generating')
                   : `${t('gen.generate')} · ${buttonCredits == null ? t('gen.unpricedLabel') : t('pricingPage.credits', { count: buttonCredits })}`}
               </button>
-              {error && !generationBillingOffer(error) ? <div className="mt-2 text-xs text-red-600">{error}</div> : null}
+              {(error || uiState === 'failed') && !generationBillingOffer(error) ? (
+                <div className="mt-2 text-xs text-red-600">
+                  {error || t('gen.generationFailed')}
+                  {uiState === 'failed' && creditsRefunded ? <p className="mt-2">{t('gen.creditsRefunded')}</p> : null}
+                </div>
+              ) : null}
               {providerJobId ? (
                 <div className="mt-2 text-[11px] text-stone-500">
                   {t('gen.jobLabel')}: {providerJobId}
@@ -369,11 +382,7 @@ export function GenerateModal({ open, onClose, locale, item }: Props) {
                 </div>
               ) : null}
               {uiState === 'queued' || uiState === 'running' ? (
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                  {Array.from({ length: 6 }).map((_, i) => (
-                    <div key={i} className="aspect-[4/3] animate-pulse rounded-lg bg-stone-200" />
-                  ))}
-                </div>
+                <GenerationWaiting label={t('gen.generating')} />
               ) : null}
               {uiState === 'succeeded' ? (
                 images.length ? (

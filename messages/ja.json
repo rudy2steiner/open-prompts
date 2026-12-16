@@ -298,7 +298,8 @@
     "moreWorks": "その他の作品"
   },
   "OpenPrompts": {
-    "promo": { "banner": "豊富なテンプレート × GPT Image 2.6｜テキスト生成・参照生成・画像編集 · 今すぐ作成 →", "href": "/ja/create" },
+    "promo": { "banner": "豊富なテンプレート × GPT Image 2.6｜テキスト生成・参照生成・画像編集 · 今すぐ作成 →", "href": "/ja/create", "remake": "新商品の画像、プロフィール写真、旅のポスターを無料で作成 →" },
+    "remakeCampaign": { "navigation": "期間限定無料", "countdown": "終了まで", "ended": "キャンペーンは終了しました", "detailBadge": "期間限定無料" },
     "header": {
       "language": "言語",
       "themeToggle": "ライト/ダークを切り替え",
@@ -1555,6 +1556,7 @@
       "missingPrompt": "プロンプトがありません",
       "templateRenderFailed": "テンプレートのレンダリングに失敗しました",
       "generationFailed": "生成に失敗しました",
+      "creditsRefunded": "生成に失敗しました。クレジットは消費されません。仮引きされたクレジットは返還されました。",
       "pollingFailed": "ポーリングに失敗しました",
       "createFailed": "作成に失敗しました",
       "unpricedOffer": "この設定にはクレジット価格がありません。ログインすると初回に 3 クレジットが付きます。アカウントなしでも購入できます。",

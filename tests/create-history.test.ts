@@ -9,7 +9,7 @@ function memoryStorage() {
 
 function sharedLock() {
   let queue = Promise.resolve<unknown>(null);
-  return (update: () => HistoryEntry[]) => {
+  return (update: () => HistoryEntry[] | Promise<HistoryEntry[]>) => {
     const next = queue.then(update);
     queue = next;
     return next;

@@ -1,3 +1,5 @@
+import { fetchXImage } from '~/lib/prompts/x-image-headers';
+
 export const runtime = 'nodejs';
 
 function isHttpUrl(u: string): boolean {
@@ -11,28 +13,6 @@ function isHttpUrl(u: string): boolean {
 
 const UA_GENERIC =
   'Mozilla/5.0 (compatible; open-prompts-image-proxy/1.0; +https://github.com/rudy2steiner/open-prompts)';
-/** Twimg often 403s without a normal browser UA + twitter referer. */
-const UA_CHROME =
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
-
-function upstreamRequestHeaders(targetUrl: string): Record<string, string> {
-  const headers: Record<string, string> = {
-    'user-agent': UA_GENERIC,
-    accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
-  };
-  try {
-    const host = new URL(targetUrl).hostname.toLowerCase();
-    if (host.endsWith('twimg.com') || host === 'pbs.twimg.com' || host.endsWith('.twimg.com')) {
-      headers['user-agent'] = UA_CHROME;
-      headers.referer = 'https://twitter.com/';
-      headers.origin = 'https://twitter.com';
-    }
-  } catch {
-    // ignore
-  }
-  return headers;
-}
-
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const url = String(searchParams.get('url') || '').trim();
@@ -45,11 +25,12 @@ export async function GET(req: Request) {
 
   // Best-effort proxy for hotlink-protected images.
   // If the upstream still requires auth/signatures, this will still fail.
-  const upstream = await fetch(url, {
-    headers: upstreamRequestHeaders(url),
+  const host = new URL(url).hostname;
+  const upstream = await (host.endsWith('twimg.com') ? fetchXImage(url) : fetch(url, {
+    headers: { 'user-agent': UA_GENERIC, accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8' },
     cache: 'no-store',
     redirect: 'follow',
-  }).catch((e: any) => ({ ok: false, status: 502, statusText: e?.message || 'fetch failed' } as any));
+  })).catch((e: any) => ({ ok: false, status: 502, statusText: e?.message || 'fetch failed' } as any));
 
   if (!upstream?.ok) {
     return new Response(JSON.stringify({ error: 'Upstream fetch failed', status: upstream?.status || 502 }), {

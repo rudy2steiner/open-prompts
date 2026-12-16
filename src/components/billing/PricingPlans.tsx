@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { signIn, useSession } from 'next-auth/react';
 import { useTranslations } from 'next-intl';
 import { queuePricingClick } from '~/lib/analytics/events';
+import { PAGEVIEW_EVENTS, trackPageviewEvent } from '~/lib/analytics/pageview';
 import { checkoutQuote, PURCHASABLE_PLANS, savingsVersusStarter, type PaymentMethod, type PurchasablePlan } from '~/lib/billing/catalog';
 import { approximateImageCount, STARTER_CREDIT_MATRIX } from '~/lib/billing/quotes';
 
@@ -25,6 +26,14 @@ export function PricingPlans({ locale }: { locale: string }) {
   const [pendingPurchase, setPendingPurchase] = useState<{ planId: PurchasablePlan['id']; paymentMethod: PaymentMethod } | null>(null);
   const [loginPending, setLoginPending] = useState(false);
   const plans = PURCHASABLE_PLANS.filter((plan) => plan.kind === tab);
+  const recordedView = useRef(false);
+
+  useEffect(() => {
+    if (recordedView.current) return;
+    recordedView.current = true;
+    const source = new URLSearchParams(window.location.search).get('utm_campaign') === 'remake' ? 'remake' : 'site';
+    void trackPageviewEvent(PAGEVIEW_EVENTS.pricingView, { source });
+  }, []);
 
   useEffect(() => {
     if (!pendingPurchase) return;
@@ -50,6 +59,7 @@ export function PricingPlans({ locale }: { locale: string }) {
         setBusyId(null);
         return;
       }
+      trackPageviewEvent(PAGEVIEW_EVENTS.checkoutStart, { plan: planId, paymentMethod });
       window.location.assign(body.url);
     } catch {
       setError(t('pricingPage.checkoutError'));
@@ -61,6 +71,7 @@ export function PricingPlans({ locale }: { locale: string }) {
     const plan = PURCHASABLE_PLANS.find((item) => item.id === planId);
     const quote = plan ? checkoutQuote(plan, paymentMethod) : null;
     if (plan && quote) {
+      trackPageviewEvent(PAGEVIEW_EVENTS.pricingPlan, { plan: plan.id, paymentMethod });
       queuePricingClick({
         planId: plan.id,
         price: quote.currency === 'cny' ? `¥${quote.amount / 100}` : `$${(quote.amount / 100).toFixed(2)}`,

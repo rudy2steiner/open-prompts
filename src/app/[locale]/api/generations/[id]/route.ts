@@ -8,6 +8,7 @@ import { decodeProviderJobId, getProviderRegistry } from '~/lib/generation/regis
 import { createAtlascloudProviderWithOptions } from '~/lib/generation/providers/atlascloud';
 import { createReplicateProviderWithOptions } from '~/lib/generation/providers/replicate';
 import { invalidateAdminCache } from '~/lib/admin/cache';
+import { readRemakeJob, settleRemake } from '~/lib/generation/remake-store';
 
 function safeId() {
   return (
@@ -24,6 +25,13 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
 
   const encoded = decodeURIComponent(params.id || '');
   const { provider: providerName, providerJobId } = decodeProviderJobId(encoded);
+  const query = new URL(req.url).searchParams;
+  const remakeId = query.get('remakeId');
+  const remakeOwner = remakeId ? (await getAuthSession())?.user?.id ?? null : null;
+  const remakeJob = remakeId && remakeOwner ? await readRemakeJob(remakeOwner, remakeId, encoded) : null;
+  if (remakeId && (!remakeJob || remakeJob.status === 'failed' || req.headers.has('x-op-api-key'))) {
+    return Response.json({ error: 'remake_unavailable' }, { status: 404 });
+  }
 
   if (useTestMode) {
     console.info('[op:generation:poll]', {
@@ -66,8 +74,20 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
     });
   }
 
+  if (!provider.poll) return Response.json({ error: 'This provider returns results on submission' }, { status: 400 });
   const res = await provider.poll(providerJobId);
-  const generationId = new URL(req.url).searchParams.get('generationId');
+  if (remakeId && remakeOwner && remakeJob?.status === 'pending') {
+    const outcome = res.status === 'succeeded' && !res.images?.length ? 'failed' : res.status;
+    if (outcome === 'succeeded' || outcome === 'failed') {
+      const settled = await settleRemake(remakeOwner, remakeId, outcome);
+      if (!settled && (await readRemakeJob(remakeOwner, remakeId, encoded))?.status !== outcome) {
+        return Response.json({ error: 'remake_unavailable' }, { status: 409 });
+      }
+      if (outcome !== res.status) return Response.json({ status: 'failed', error: 'Generation returned no image' });
+    }
+  }
+  const generationId = remakeId ? null : query.get('generationId');
+  let creditsRefunded = false;
   if (generationId) {
     const session = await getAuthSession();
     let ownerId = session?.user?.id ?? null;
@@ -85,7 +105,7 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
       invalidateAdminCache('users');
     }
     if (ownerId && res.status === 'failed') {
-      await refundGenerationCharge(generationId);
+      creditsRefunded = await refundGenerationCharge(generationId, ownerId);
       invalidateAdminCache('generations');
       invalidateAdminCache('users');
     }
@@ -99,7 +119,7 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
     hasError: Boolean(res.error),
     elapsedMs: Date.now() - startedAt,
   });
-  return new Response(JSON.stringify({ provider: providerName, ...res }), {
+  return new Response(JSON.stringify({ provider: providerName, ...res, creditsRefunded }), {
     status: 200,
     headers: { 'content-type': 'application/json' },
   });

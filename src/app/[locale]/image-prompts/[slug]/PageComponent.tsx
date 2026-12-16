@@ -15,6 +15,7 @@ import {
   promptPath,
 } from '~/lib/prompts/seo-paths';
 import { normalizeSubmitCategoryKey } from '~/lib/prompts/prompt-categories';
+import { isRemakeTemplate, remakeCampaignActive } from '~/lib/generation/remake-campaign';
 
 type Props = {
   locale: string;
@@ -62,7 +63,8 @@ export default async function PageComponent({ locale, prompt }: Props) {
             </ol>
           </nav>
 
-          <PromptDetailPanel item={item} locale={locale} variant="page" category={category} />
+          <PromptDetailPanel item={item} locale={locale} variant="page" category={category}
+            remake={isRemakeTemplate(prompt.id) && remakeCampaignActive(process.env.PROMPT_TRIAL_START) ? prompt.id : undefined} />
           <PromptDetailSeo locale={locale} prompt={prompt} />
         </div>
       </main>

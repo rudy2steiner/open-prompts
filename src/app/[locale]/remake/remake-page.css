@@ -1,0 +1,45 @@
+@import '../../../components/prompt-gallery/gallery-masonry.css';
+
+.remake-hero {
+  display: grid;
+  align-items: center;
+  gap: clamp(1.5rem, 4vw, 3rem);
+}
+
+.remake-hero h1 {
+  max-width: 12ch;
+  font-size: clamp(2.25rem, 5vw, 3.75rem);
+  line-height: 1.12;
+}
+
+.remake-hero h1[lang="zh"] {
+  max-width: none;
+}
+
+.remake-image-frame {
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+}
+
+.remake-gallery {
+  scroll-margin-top: 7rem;
+}
+
+/* 与活动列表 240px 列宽、16px 间距的首屏排版一致。 */
+@container (min-width: 496px) {
+  .remake-gallery .gallery-masonry-surface:not([data-masonry-ready=true]) { column-count: 2; }
+}
+
+@container (min-width: 752px) {
+  .remake-gallery .gallery-masonry-surface:not([data-masonry-ready=true]) { column-count: 3; }
+}
+
+@container (min-width: 1008px) {
+  .remake-gallery .gallery-masonry-surface:not([data-masonry-ready=true]) { column-count: 4; }
+}
+
+@media (min-width: 64rem) {
+  .remake-hero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  }
+}

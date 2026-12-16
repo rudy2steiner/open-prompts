@@ -18,7 +18,8 @@ type Props = {
 export function CoverImage({ src, alt, sizes, priority, className, errorText, onMeta, onError, naturalAspectRatio }: Props) {
   const [errored, setErrored] = useState(false);
   const isRemote =
-    /^https?:\/\//i.test(src) || src.startsWith('data:') || src.includes('/api/image-proxy');
+    /^https?:\/\//i.test(src) || src.startsWith('data:') || src.includes('/api/image-proxy')
+    || src.startsWith('/api/generations/');
 
   useEffect(() => {
     setErrored(false);

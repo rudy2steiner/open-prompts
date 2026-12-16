@@ -10,6 +10,9 @@ import {locales} from '~/config';
 import { CommonProvider } from '~/context/common-context';
 import { AuthSessionProvider } from '~/components/auth/AuthSessionProvider';
 import { PromoBanner } from '~/components/site/PromoBanner';
+import { PAGEVIEW_EVENTS } from '~/lib/analytics/pageview';
+import { remakeCampaignActive, remakeCampaignEnd } from '~/lib/generation/remake-campaign';
+import { buildLocaleHref } from '~/lib/op-locale';
 
 type Props = {
   children: ReactNode;
@@ -60,8 +63,10 @@ export default async function LocaleLayout({
 
   const messages = await getMessages();
   const promo = await getTranslations({ locale, namespace: 'OpenPrompts.promo' });
-  const promoText = promo('banner').trim();
-  const promoHref = promo('href').trim();
+  const remakeActive = remakeCampaignActive(process.env.PROMPT_TRIAL_START);
+  const promoText = promo(remakeActive ? 'remake' : 'banner').trim();
+  const promoHref = remakeActive ? buildLocaleHref(locale, '/remake') : promo('href').trim();
+  const campaign = remakeActive ? await getTranslations({ locale, namespace: 'OpenPrompts.remakeCampaign' }) : null;
 
   return (
     <html
@@ -239,8 +244,15 @@ export default async function LocaleLayout({
           className="flex min-h-0 flex-1 flex-col"
           style={{ '--promo-banner-height': promoText ? '36px' : '0px' } as CSSProperties}
         >
-          <PromoBanner text={promoText} href={promoHref} />
-          <CommonProvider>{children}</CommonProvider>
+          <PromoBanner text={promoText} href={promoHref} eventName={remakeActive ? PAGEVIEW_EVENTS.remakeBanner : PAGEVIEW_EVENTS.topBanner}
+            countdown={campaign ? {
+              deadline: remakeCampaignEnd(process.env.PROMPT_TRIAL_START),
+              locale,
+              compactText: campaign('navigation'),
+              label: campaign('countdown'),
+              ended: campaign('ended'),
+            } : undefined} />
+          <CommonProvider remakeActive={remakeActive}>{children}</CommonProvider>
         </div>
       </AuthSessionProvider>
     </NextIntlClientProvider>

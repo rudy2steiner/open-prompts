@@ -21,6 +21,7 @@ import {
 import { CREDITS_CHANGED_EVENT } from '~/lib/billing/credits-changed';
 import { galleryHref } from '~/lib/prompts/gallery-path';
 import { categoriesHref } from '~/lib/prompts/seo-paths';
+import { useRemakeCampaignActive } from '~/context/common-context';
 import {
   clearAccountSnapshot,
   readAccountSnapshot,
@@ -175,6 +176,7 @@ function SiteNavLink({
 export type OpenPromptsSiteNavKey =
   | 'home'
   | 'gallery'
+  | 'remake'
   | 'motion'
   | 'categories'
   | 'create'
@@ -199,6 +201,7 @@ export function OpenPromptsSiteHeader({
   stickyZClass = 'z-30',
 }: OpenPromptsSiteHeaderProps) {
   const t = useTranslations('OpenPrompts');
+  const remakeActive = useRemakeCampaignActive();
   const { data: session, status } = useSession();
   const [cachedAccount, setCachedAccount] = useState<AccountDisplaySnapshot | null>(null);
   const [langOpen, setLangOpen] = useState(false);
@@ -255,13 +258,18 @@ export function OpenPromptsSiteHeader({
       [
         { key: 'home' as const, label: t('nav.home'), href: buildLocaleHref(locale) },
         { key: 'gallery' as const, label: t('nav.gallery'), href: galleryHref(locale) },
+        ...(remakeActive ? [{
+          key: 'remake' as const,
+          label: t('remakeCampaign.navigation'),
+          href: buildLocaleHref(locale, '/remake'),
+        }] : []),
         { key: 'motion' as const, label: t('nav.motion'), href: buildLocaleHref(locale, '/motion-prompts') },
         { key: 'categories' as const, label: t('nav.categories'), href: categoriesHref(locale) },
         { key: 'create' as const, label: t('nav.create'), href: locale === 'en' ? '/create' : `/${locale}/create` },
         { key: 'pricing' as const, label: t('nav.pricing'), href: locale === 'en' ? '/pricing' : `/${locale}/pricing` },
         { key: 'submit' as const, label: t('nav.submit'), href: locale === 'en' ? '/submit' : `/${locale}/submit` },
       ] as const,
-    [t, locale]
+    [t, locale, remakeActive]
   );
   const idlePrefetchHrefs = useMemo(
     () => navItems.filter((item) => item.key !== activeNav).map((item) => item.href),

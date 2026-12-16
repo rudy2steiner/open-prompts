@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { OpenPromptsSiteFooter } from '~/components/open-prompts/OpenPromptsSiteFooter';
 import { OpenPromptsSiteHeader } from '~/components/open-prompts/OpenPromptsSiteHeader';
 import { adminCopy } from '~/lib/admin/copy';
@@ -48,6 +49,7 @@ export function AdminMonitor({
   const copy = adminCopy(locale);
   const reviewHref = locale === 'en' ? '/admin/review' : `/${locale}/admin/review`;
   const templatesHref = locale === 'en' ? '/admin/prompts' : `/${locale}/admin/prompts`;
+  const remakeHref = locale === 'en' ? '/admin/remake' : `/${locale}/admin/remake`;
   const tabs: AdminTab[] = ['users', 'generations', 'events'];
   const counts = [
     { label: copy.summaryUsers, value: summary.users },
@@ -66,7 +68,8 @@ export function AdminMonitor({
             <p className="text-xs font-medium uppercase tracking-wide text-[var(--text3)]">Open Prompts</p>
             <h1 className="mt-1 text-3xl font-semibold">{copy.title}</h1>
           </div>
-          <div className="flex gap-4">
+          <div className="flex flex-wrap gap-4">
+            <Link href={remakeHref} className="text-sm text-[var(--text2)] underline-offset-4 hover:text-[var(--text)] hover:underline">{locale === 'zh' ? '免费生成活动' : 'Free generation campaign'}</Link>
             <a href={templatesHref} className="text-sm text-[var(--text2)] underline-offset-4 hover:text-[var(--text)] hover:underline">{copy.templates}</a>
             <a href={reviewHref} className="text-sm text-[var(--text2)] underline-offset-4 hover:text-[var(--text)] hover:underline">{copy.review}</a>
           </div>
@@ -115,13 +118,18 @@ export function AdminMonitor({
             {tab === 'generations' ? (
               <>
                 <thead className="border-b border-[var(--border)] text-xs text-[var(--text3)]">
-                  <tr><th className="px-4 py-3 font-medium">{copy.user}</th><th className="px-4 py-3 font-medium">{copy.model}</th><th className="px-4 py-3 font-medium">{copy.credits}</th><th className="px-4 py-3 font-medium">{copy.status}</th><th className="px-4 py-3 font-medium">{copy.created}</th></tr>
+                  <tr><th className="px-4 py-3 font-medium">{copy.user}</th><th className="px-4 py-3 font-medium">{copy.type}</th><th className="px-4 py-3 font-medium">{copy.model}</th><th className="px-4 py-3 font-medium">{copy.credits}</th><th className="px-4 py-3 font-medium">{copy.status}</th><th className="px-4 py-3 font-medium">{copy.created}</th></tr>
                 </thead>
                 <tbody>
                   {generations.map((row) => (
-                    <tr key={row.id} className="border-b border-[var(--border)] last:border-0">
+                    <tr key={`${row.source}:${row.id}`} className="border-b border-[var(--border)] last:border-0">
                       <td className="px-4 py-3">{person(row.email, copy.guest)}</td>
-                      <td className="px-4 py-3">{row.model}</td>
+                      <td className="px-4 py-3">{row.source === 'remake' ? copy.generationRemake : copy.generationStandard}</td>
+                      <td className="px-4 py-3">
+                        {row.model}
+                        {row.template ? <div className="text-xs text-[var(--text3)]">{row.template}</div> : null}
+                        {row.provider ? <div className="text-xs text-[var(--text3)]">{row.provider === 'atlascloud' ? 'AtlasCloud' : row.provider === 'openai' ? 'OpenAI' : row.provider}</div> : null}
+                      </td>
                       <td className="px-4 py-3">{row.credits}</td>
                       <td className="px-4 py-3">{row.status}</td>
                       <td className="px-4 py-3">{when(row.createdAt, locale)}</td>

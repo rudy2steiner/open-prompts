@@ -86,18 +86,19 @@ cp .env.example .env.local
 | `ADMIN_PASSWORD`                            | 至少 8 位；在启动或管理员登录时同步到数据库     |
 
 
-图像生成（Atlas Cloud 或测试模式）：
+图像生成：
 
 
 | 变量                       | 用途                                               |
 | ------------------------ | ------------------------------------------------ |
-| `DEFAULT_IMAGE_PROVIDER` | `atlascloud`（Replicate 尚未支持）                     |
+| `DEFAULT_IMAGE_PROVIDER` | 默认 `atlascloud`，设为 `openai` 后 GPT Image 直连 OpenAI |
 | `ATLASCLOUD_API_KEY`     | [Atlas Cloud](https://www.atlascloud.ai) API Key |
+| `OPENAI_API_KEY`         | 仅在服务端配置，OpenAI 直连需要 |
 | `USE_TEST_MODE`          | 设为 `true` 可跳过真实 API 调用                           |
 | `TEST_IMAGE_URL`         | 测试模式下返回的图片 URL                                   |
 
 
-积分上限与可选 OpenAI 配置见 `[.env.example](.env.example)`。
+OpenAI 直连时，参考图随生成请求提交，成图直接返回浏览器并存入当前浏览器的 IndexedDB。账户页保留生成与积分记录，图片可在该浏览器的创作历史中查看和下载。AtlasCloud 继续使用原来的图片链接流程，Nano Banana 的路由仍走 AtlasCloud。
 
 ### 3. 数据库
 

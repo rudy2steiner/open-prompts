@@ -51,7 +51,7 @@ export function parseHistory(raw: string | null): HistoryEntry[] {
 
 export function createHistoryStore(
   storage: HistoryStorage | null,
-  runExclusive: (update: () => HistoryEntry[]) => Promise<HistoryEntry[]>,
+  runExclusive: (update: () => HistoryEntry[] | Promise<HistoryEntry[]>) => Promise<HistoryEntry[]>,
 ) {
   let memory: HistoryEntry[] = [];
   let unsaved = false;
@@ -90,7 +90,10 @@ export function createHistoryStore(
         return Array.from(new Set([...read(), ...persisted].flatMap(entry => entry.images)));
       } catch { return null; }
     },
-    add: (entry: HistoryEntry) => runExclusive(() => write([entry, ...read().filter((x) => x.id !== entry.id)])),
+    add: (entry: HistoryEntry, beforeWrite?: () => Promise<void>) => runExclusive(async () => {
+      await beforeWrite?.();
+      return write([entry, ...read().filter((x) => x.id !== entry.id)]);
+    }),
     remove: (id: string) => runExclusive(() => write(read().filter((x) => x.id !== id))),
   };
 }

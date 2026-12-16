@@ -1,0 +1,9 @@
+/* HTML 首屏先使用 CSS 分栏，内联排版接管后继续复用同一份卡片 DOM。 */
+.gallery-masonry { width: 100%; container-type: inline-size; }
+.gallery-masonry-surface { width: 100%; column-count: 1; column-gap: 16px; }
+.gallery-masonry-item { width: 100%; break-inside: avoid; margin-bottom: 16px; }
+@container (min-width: 640px) { .gallery-masonry-surface { column-count: 2; } }
+@container (min-width: 1024px) { .gallery-masonry-surface { column-count: 3; } }
+@container (min-width: 1280px) { .gallery-masonry-surface { column-count: 4; } }
+.gallery-masonry-surface[data-masonry-ready=true] { position: relative; column-count: auto; }
+.gallery-masonry-surface[data-masonry-ready=true] > .gallery-masonry-item { position: absolute; left: 0; top: 0; margin-bottom: 0; }
