@@ -4,42 +4,36 @@ import { eq } from 'drizzle-orm';
 import { getDb } from '~/db/client';
 import { users } from '~/db/schema';
 
-export async function POST(req: Request) {
+import { consumeCode, normalizeEmail } from '~/lib/auth/email-code';
+import { isAdminEmail } from '~/lib/auth/session';
+
+export async function POST(request: Request) {
   const db = getDb();
-  if (!db) {
-    return NextResponse.json({ error: 'Database not configured' }, { status: 503 });
-  }
+  const secret = process.env.NEXTAUTH_SECRET;
+  if (!db || !secret) return new Response(null, { status: 503 });
+  const body = await request.json().catch(() => null);
+  const email = normalizeEmail(body?.email);
+  const { action, code, password } = body ?? {};
+  const invalid = () => new Response(null, { status: 400 });
+  if (!email || isAdminEmail(email) || typeof code !== 'string' ||
+      !['register', 'reset', 'ticket'].includes(action)) return invalid();
 
-  let body: { email?: string; password?: string; name?: string };
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
-  }
-
-  const email = body.email?.trim().toLowerCase();
-  const password = body.password;
-  const name = body.name?.trim() ? body.name.trim() : null;
-
-  if (!email || !password) {
-    return NextResponse.json({ error: 'Missing email or password' }, { status: 400 });
-  }
-  if (password.length < 8) {
-    return NextResponse.json({ error: 'Password must be at least 8 characters' }, { status: 400 });
-  }
-
-  const [existing] = await db.select().from(users).where(eq(users.email, email)).limit(1);
-  if (existing) {
-    return NextResponse.json({ error: 'Email already registered' }, { status: 409 });
-  }
+  if (action !== 'reset' && (typeof password !== 'string' || password.length < 8 ||
+      new TextEncoder().encode(password).length > 72)) return new Response(null, { status: 422 });
+  const receipt = await consumeCode(db, email, code, secret, action);
+  if (!receipt) return invalid();
+  if (action === 'reset') return NextResponse.json({ ticket: receipt }, { headers: { 'Cache-Control': 'no-store' } });
 
   const passwordHash = await bcrypt.hash(password, 12);
-  await db.insert(users).values({
-    email,
-    name,
-    passwordHash,
-    emailVerified: null,
-  });
-
-  return NextResponse.json({ ok: true });
+  const now = new Date();
+  if (action === 'register') {
+    const [created] = await db.insert(users).values({ email, passwordHash, emailVerified: now })
+      .onConflictDoNothing({ target: users.email }).returning({ id: users.id });
+    if (!created) return new Response(null, { status: 409 });
+  } else {
+    const [updated] = await db.update(users).set({ passwordHash, emailVerified: now, updatedAt: now })
+      .where(eq(users.email, email)).returning({ id: users.id });
+    if (!updated) return invalid();
+  }
+  return new Response(null, { status: 204 });
 }

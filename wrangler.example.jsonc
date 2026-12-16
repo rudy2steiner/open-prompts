@@ -2,6 +2,10 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "YOUR_WORKER_NAME",
   "main": "worker.ts",
+  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["noreply@auth.open-prompts.com"] }],
+  "ratelimits": [
+    { "name": "AUTH_LIMIT", "namespace_id": "9101", "simple": { "limit": 5, "period": 60 } }
+  ],
   "rules": [{ "type": "Text", "globs": ["**/BUILD_ID"], "fallthrough": true }],
   "compatibility_date": "2025-03-01",
   "compatibility_flags": ["nodejs_compat"],

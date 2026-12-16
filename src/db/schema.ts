@@ -90,6 +90,13 @@ export const accounts = sqliteTable(
   })
 );
 
+export const emailCodes = sqliteTable('p_email_codes', {
+  email: text('email').primaryKey(),
+  digest: text('digest').notNull(),
+  expires: integer('expires').notNull(),
+  attempts: integer('attempts').notNull().default(0),
+}, t => ({ expiry: index('p_email_codes_expiry').on(t.expires) }));
+
 export const verificationTokens = sqliteTable(
   'p_verification_tokens',
   {

@@ -422,7 +422,7 @@ export function GenerateModal({ open, onClose, locale, item }: Props) {
       <GenerationBillingPrompt
         open={billingOpen}
         onClose={() => setBillingOpen(false)}
-        onLogin={() => void signIn('google', { callbackUrl: window.location.href })}
+        onLogin={() => void signIn(undefined, { callbackUrl: window.location.href })}
         onGuest={() => {
           setBillingOpen(false);
           void onGenerate(true);

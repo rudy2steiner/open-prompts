@@ -1,5 +1,6 @@
 import type { NextAuthOptions } from 'next-auth';
 import CredentialsProvider from 'next-auth/providers/credentials';
+import { getCloudflareContext } from '@opennextjs/cloudflare';
 import bcrypt from 'bcryptjs';
 import { eq } from 'drizzle-orm';
 import { getDb } from '~/db/client';
@@ -36,17 +37,21 @@ function buildProviders() {
         }
 
         // Ensures admin exists on first login attempt (serverless may skip `instrumentation.ts`).
-        await bootstrapAdminIfConfigured();
-
         const email = String(emailRaw).toLowerCase().trim();
+        const { AUTH_LIMIT } = getCloudflareContext().env as unknown as {
+          AUTH_LIMIT?: { limit(options: { key: string }): Promise<{ success: boolean }> };
+        };
+        if (AUTH_LIMIT && !(await AUTH_LIMIT.limit({ key: 'login:' + email })).success) return null;
+        if (isAdminEmail(email)) await bootstrapAdminIfConfigured();
         const [row] = await db.select().from(users).where(eq(users.email, email)).limit(1);
-        if (!row?.passwordHash) return null;
+        if (!row?.passwordHash || !row.emailVerified) return null;
 
         const ok = await bcrypt.compare(String(password), row.passwordHash);
         if (!ok) return null;
 
         return {
           id: row.id,
+          verifiedAt: row.emailVerified.getTime(),
           email: row.email,
           name: row.name,
           image: row.image,
@@ -95,6 +100,7 @@ export const authOptions: NextAuthOptions = {
       if (account && user) {
         if (account.provider === 'credentials' && user.id) {
           token.sub = user.id;
+          token.passwordVersion = (user as { verifiedAt?: number }).verifiedAt;
           if (user.email) token.email = user.email;
           token.name = user.name;
           token.picture = user.image;
@@ -126,6 +132,10 @@ export const authOptions: NextAuthOptions = {
         }
       }
 
+      if (!account && token.sub && typeof token.passwordVersion === 'number' && !isAdminEmail(token.email)) {
+        const current = await db.select({ version: users.emailVerified }).from(users).where(eq(users.id, token.sub)).get();
+        if (current?.version?.getTime() !== token.passwordVersion) throw new Error('Session expired');
+      }
       if (typeof token.email === 'string') {
         token.isAdmin = isAdminEmail(token.email);
       }

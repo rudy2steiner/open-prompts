@@ -41,7 +41,7 @@ async function fetchGithubPrimaryEmail(accessToken: string): Promise<string | nu
   if (!res.ok) return null;
   const emails = (await res.json()) as GithubEmail[];
   const primary = emails.find((e) => e.primary && e.verified) ?? emails.find((e) => e.verified);
-  return primary?.email?.trim() ?? emails[0]?.email?.trim() ?? null;
+  return primary?.email?.trim() ?? null;
 }
 
 export function buildOAuthProviders(): NextAuthOptions['providers'] {
@@ -104,10 +104,7 @@ export function buildOAuthProviders(): NextAuthOptions['providers'] {
               throw new Error('github_profile_fetch_failed');
             }
 
-            let email = typeof profile.email === 'string' ? profile.email.trim() : '';
-            if (!email) {
-              email = (await fetchGithubPrimaryEmail(accessToken)) ?? '';
-            }
+            const email = await fetchGithubPrimaryEmail(accessToken);
             if (!email) {
               throw new Error('github_email_required');
             }
@@ -190,7 +187,7 @@ export function buildOAuthProviders(): NextAuthOptions['providers'] {
           if (!res.ok) throw new Error('google_profile_fetch_failed');
 
           const email = typeof profile.email === 'string' ? profile.email.trim() : '';
-          if (!email) throw new Error('google_email_required');
+          if (!email || profile.email_verified !== true) throw new Error('google_email_required');
 
           return profile;
         },

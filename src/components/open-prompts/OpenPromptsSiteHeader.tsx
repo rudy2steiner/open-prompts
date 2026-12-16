@@ -209,6 +209,7 @@ export function OpenPromptsSiteHeader({
   const [balance, setBalance] = useState<number | null>(null);
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [signInOpen, setSignInOpen] = useState(false);
+  const [signup, setSignup] = useState(false);
   const [prefetchedHrefs, setPrefetchedHrefs] = useState<Set<string>>(() => new Set());
   const [navigationRuntimeReady, setNavigationRuntimeReady] = useState(false);
   const langWrapRef = useRef<HTMLDivElement | null>(null);
@@ -581,14 +582,25 @@ export function OpenPromptsSiteHeader({
                 href={signInHref}
                 aria-haspopup="dialog"
                 aria-expanded={signInOpen}
-                className="inline-flex min-h-9 shrink-0 items-center rounded-lg border border-[var(--border2)] px-3 py-1.5 text-xs text-[var(--text2)] hover:bg-[var(--surface2)] hover:text-[var(--text)] md:min-h-0"
+                className="inline-flex min-h-9 shrink-0 items-center rounded-lg px-1.5 py-1.5 text-xs text-[var(--text2)] hover:text-[var(--text)]"
                 onClick={(event) => {
                   event.preventDefault();
+                  setSignup(false);
                   setSignInOpen(true);
                   setLangOpen(false);
                 }}
               >
                 {t('header.signIn')}
+              </a>
+              <a href={signInHref + '?mode=signup'} aria-haspopup="dialog"
+                className="inline-flex min-h-9 shrink-0 items-center rounded-lg bg-[#f4ad35] px-3 text-xs font-semibold text-[#211e19] hover:bg-[#ffbc4d]"
+                onClick={event => {
+                  event.preventDefault();
+                  setSignup(true);
+                  setSignInOpen(true);
+                  setLangOpen(false);
+                }}>
+                {t('login.tabRegister')}
               </a>
             </div>
           )}
@@ -606,7 +618,7 @@ export function OpenPromptsSiteHeader({
       </nav>
     </header>
     <PromptDownloadDialog open={downloadOpen} locale={locale} onClose={() => setDownloadOpen(false)} />
-    <SignInDialog open={signInOpen} onClose={() => setSignInOpen(false)} />
+    <SignInDialog signup={signup} open={signInOpen} onClose={() => setSignInOpen(false)} />
     </>
   );
 }
